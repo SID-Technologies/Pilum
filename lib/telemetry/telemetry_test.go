@@ -390,3 +390,45 @@ func TestFlushSurvivesAnUnreachableEndpoint(t *testing.T) {
 	Begin("deploy", nil)
 	assert.NotPanics(t, func() { Flush("v0.11.0", nil) })
 }
+
+func TestSendDecodesTheReply(t *testing.T) {
+	isolate(t)
+	server(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"accept":true,"accepted":2,"dropped":1}`))
+	})
+
+	rep, err := send([]byte(`{}`))
+	require.NoError(t, err)
+	assert.Equal(t, reply{Accept: true, Accepted: 2, Dropped: 1}, rep)
+}
+
+func TestSendReadsAReplyWithoutCounts(t *testing.T) {
+	isolate(t)
+	server(t, accept(false))
+
+	rep, err := send([]byte(`{}`))
+	require.NoError(t, err)
+	assert.Equal(t, reply{}, rep, "a paused endpoint answers only accept:false")
+}
+
+func TestDescribeReply(t *testing.T) {
+	until := time.Date(2026, 12, 9, 5, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		rep  reply
+		want string
+	}{
+		{"all kept", reply{Accept: true, Accepted: 1}, "telemetry sent: 1 accepted"},
+		{
+			"some dropped", reply{Accept: true, Accepted: 1, Dropped: 2},
+			"telemetry sent: 1 accepted, 2 dropped by the endpoint (this build reports values the endpoint's schema doesn't list)",
+		},
+		{"paused", reply{}, "telemetry paused by the endpoint until 2026-12-09T05:00:00Z; nothing is sent before then"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, describeReply(tt.rep, until))
+		})
+	}
+}
