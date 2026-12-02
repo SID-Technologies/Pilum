@@ -9,6 +9,7 @@ import (
 
 	"github.com/sid-technologies/pilum/lib/exitcodes"
 	"github.com/sid-technologies/pilum/lib/recipe"
+	"github.com/sid-technologies/pilum/lib/templates"
 )
 
 // Schema v1, mirrored from Pilum-Metrics-Worker's schema/v1.json (a copy is
@@ -60,6 +61,7 @@ type Run struct {
 	Flags         map[string]bool
 	Recipes       []string // the recipe of each service, in any order
 	CustomRecipes bool     // recipes came from --recipe-path, so no name is trusted
+	Languages     []string // each service's build.language as written, in any order
 	Steps         []Step
 	Started       time.Time
 }
@@ -86,6 +88,16 @@ func SetServices(recipes []string, custom bool) {
 	if current != nil {
 		current.Recipes = recipes
 		current.CustomRecipes = custom
+	}
+}
+
+// SetLanguages records each service's build.language as written. Only
+// template names reach the event; see safeLanguage.
+func SetLanguages(languages []string) {
+	mu.Lock()
+	defer mu.Unlock()
+	if current != nil {
+		current.Languages = languages
 	}
 }
 
@@ -159,6 +171,28 @@ func safeRecipe(name string, custom bool) string {
 	return "custom"
 }
 
+// knownLanguages is the build templates' language names, loaded once.
+var knownLanguages = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for _, lang := range templates.GetAvailableLanguages() {
+		out[lang] = true
+	}
+	return out
+})
+
+// safeLanguage is the template name for a build.language value (so golang
+// is go), "none" when it isn't set, and "other" for any other language.
+func safeLanguage(raw string) string {
+	lang := templates.Canonical(raw)
+	if lang == "" {
+		return "none"
+	}
+	if knownLanguages()[lang] {
+		return lang
+	}
+	return "other"
+}
+
 // safeStep is the name if it's a step of that built-in recipe, otherwise "custom".
 func safeStep(rec, name string) string {
 	if rec != "custom" && builtinSteps()[rec][name] {
@@ -211,6 +245,13 @@ func BuildEvents(r *Run, version string, runErr error, now time.Time) []Event {
 	for k, v := range recipes {
 		recipes[k] = clamp(v, maxServices)
 	}
+	languages := map[string]int64{}
+	for _, raw := range r.Languages {
+		languages[safeLanguage(raw)]++
+	}
+	for k, v := range languages {
+		languages[k] = clamp(v, maxServices)
+	}
 	flags := map[string]bool{}
 	for _, name := range []string{"dry_run", "only_changed", "no_deps", "no_warm", "force"} {
 		if v, ok := r.Flags[name]; ok {
@@ -228,6 +269,7 @@ func BuildEvents(r *Run, version string, runErr error, now time.Time) []Event {
 	run["duration_ms"] = clamp(now.Sub(r.Started).Milliseconds(), maxDurationMS)
 	run["services"] = clamp(int64(len(r.Recipes)), maxServices)
 	run["recipes"] = recipes
+	run["languages"] = languages
 	run["flags"] = flags
 
 	events := []Event{{Event: "pilum_run", TS: ts, Props: run}}
