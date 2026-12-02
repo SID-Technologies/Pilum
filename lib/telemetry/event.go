@@ -57,13 +57,13 @@ type Step struct {
 
 // Run collects one actionable command while it runs.
 type Run struct {
-	Command       string
-	Flags         map[string]bool
-	Recipes       []string // the recipe of each service, in any order
-	CustomRecipes bool     // recipes came from --recipe-path, so no name is trusted
-	Languages     []string // each service's build.language as written, in any order
-	Steps         []Step
-	Started       time.Time
+	Command        string
+	Flags          map[string]bool
+	Recipes        []string        // the recipe of each service, in any order
+	ProjectRecipes map[string]bool // names and keys of the project's own recipes; never sent
+	Languages      []string        // each service's build.language as written, in any order
+	Steps          []Step
+	Started        time.Time
 }
 
 var (
@@ -81,13 +81,15 @@ func Begin(command string, flags map[string]bool) {
 	current = &Run{Command: command, Flags: flags, Started: time.Now()}
 }
 
-// SetServices records each service's recipe name.
-func SetServices(recipes []string, custom bool) {
+// SetServices records each service's recipe name, and the names of the
+// project's own recipes, which are reported as "custom" even when one shares
+// a built-in recipe's name.
+func SetServices(recipes []string, project map[string]bool) {
 	mu.Lock()
 	defer mu.Unlock()
 	if current != nil {
 		current.Recipes = recipes
-		current.CustomRecipes = custom
+		current.ProjectRecipes = project
 	}
 }
 
@@ -163,9 +165,10 @@ func ciProvider() (bool, string) {
 	return false, "none"
 }
 
-// safeRecipe is the name if it's a built-in recipe, otherwise "custom".
-func safeRecipe(name string, custom bool) string {
-	if _, ok := builtinSteps()[name]; ok && !custom {
+// safeRecipe is the name if it's a built-in recipe the project hasn't
+// replaced, otherwise "custom".
+func safeRecipe(name string, project map[string]bool) string {
+	if _, ok := builtinSteps()[name]; ok && !project[name] {
 		return name
 	}
 	return "custom"
@@ -240,7 +243,7 @@ func BuildEvents(r *Run, version string, runErr error, now time.Time) []Event {
 
 	recipes := map[string]int64{}
 	for _, name := range r.Recipes {
-		recipes[safeRecipe(name, r.CustomRecipes)]++
+		recipes[safeRecipe(name, r.ProjectRecipes)]++
 	}
 	for k, v := range recipes {
 		recipes[k] = clamp(v, maxServices)
@@ -277,7 +280,7 @@ func BuildEvents(r *Run, version string, runErr error, now time.Time) []Event {
 		if s.Success {
 			continue
 		}
-		rec := safeRecipe(s.Recipe, r.CustomRecipes)
+		rec := safeRecipe(s.Recipe, r.ProjectRecipes)
 		p := common(version)
 		p["recipe"] = rec
 		p["step"] = safeStep(rec, s.Name)

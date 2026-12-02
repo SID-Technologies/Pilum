@@ -6,6 +6,8 @@ import "fmt"
 type RecipeListItem struct {
 	Key         string `json:"name"`
 	Description string `json:"description"`
+	// Source is empty for a built-in recipe, otherwise the file it came from.
+	Source string `json:"source,omitempty"`
 }
 
 // RecipeField holds field data for the detail view.
@@ -29,6 +31,7 @@ type RecipeDetail struct {
 	Description    string        `json:"description"`
 	Provider       string        `json:"provider"`
 	Service        string        `json:"service,omitempty"`
+	Source         string        `json:"source"`
 	RequiredFields []RecipeField `json:"required_fields,omitempty"`
 	OptionalFields []RecipeField `json:"optional_fields,omitempty"`
 	Steps          []RecipeStep  `json:"steps,omitempty"`
@@ -51,7 +54,11 @@ func PrintRecipeList(recipes []RecipeListItem) {
 	}
 
 	for _, r := range recipes {
-		fmt.Printf("  %s%-*s%s  %s%s%s\n", Bold, maxLen, r.Key, Reset, Muted, r.Description, Reset)
+		source := ""
+		if r.Source != "" {
+			source = fmt.Sprintf("  %s(%s)%s", Accent, r.Source, Reset)
+		}
+		fmt.Printf("  %s%-*s%s  %s%s%s%s\n", Bold, maxLen, r.Key, Reset, Muted, r.Description, Reset, source)
 	}
 
 	fmt.Printf("\n  %sRun %spilum recipes <name>%s%s for details on a specific recipe.%s\n\n", Muted, Accent, Reset, Muted, Reset)
@@ -71,7 +78,8 @@ func PrintRecipeDetail(detail RecipeDetail) {
 	if detail.Service != "" {
 		provider += " / " + detail.Service
 	}
-	fmt.Printf("  %sProvider:%s  %s\n\n", Bold, Reset, provider)
+	fmt.Printf("  %sProvider:%s  %s\n", Bold, Reset, provider)
+	fmt.Printf("  %sSource:%s    %s\n\n", Bold, Reset, detail.Source)
 
 	// Required fields
 	if len(detail.RequiredFields) > 0 {

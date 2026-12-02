@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -301,4 +303,44 @@ func TestApplyProjectBuildDefaultsWithoutConfig(t *testing.T) {
 	applyProjectBuildDefaults(services)
 
 	require.True(t, services[0].BuildConfig.DockerCache)
+}
+
+func TestProjectRecipeDirsResolveFromThePilumYmlDirectory(t *testing.T) {
+	viper.Reset()
+	defer viper.Reset()
+
+	root := t.TempDir()
+	cfg := filepath.Join(root, ".pilum.yml")
+	require.NoError(t, os.WriteFile(cfg, []byte("recipes:\n  - ./deploy/recipes\n  - /abs/recipes\n"), 0o644))
+	viper.SetConfigFile(cfg)
+	require.NoError(t, viper.ReadInConfig())
+
+	require.Equal(t, []string{filepath.Join(root, "deploy/recipes"), "/abs/recipes"}, projectRecipeDirs())
+}
+
+func TestLoadRecipesMergesPilumYmlAndFlagFolders(t *testing.T) {
+	viper.Reset()
+	defer viper.Reset()
+
+	root := t.TempDir()
+	write := func(rel, body string) {
+		p := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte(body), 0o644))
+	}
+	write(".pilum.yml", "recipes: [./a]\n")
+	write("a/fly.yaml", "name: fly\nprovider: fly\nsteps:\n  - name: deploy\n    command: echo fly\n")
+	write("b/render.yaml", "name: render\nprovider: render\nsteps:\n  - name: deploy\n    command: echo render\n")
+	viper.SetConfigFile(filepath.Join(root, ".pilum.yml"))
+	require.NoError(t, viper.ReadInConfig())
+
+	recipes, err := loadRecipes([]string{filepath.Join(root, "b")})
+	require.NoError(t, err)
+	names := map[string]bool{}
+	for _, r := range recipes {
+		names[r.Recipe.Name] = true
+	}
+	require.True(t, names["fly"], "from .pilum.yml")
+	require.True(t, names["render"], "from --recipe-path")
+	require.True(t, names["gcp-cloud-run"], "built-in recipes stay")
 }

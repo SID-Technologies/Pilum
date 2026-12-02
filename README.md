@@ -158,40 +158,47 @@ Use `pilum recipes` to list all recipes, or `pilum recipes <name>` to see requir
 
 ### Custom Recipes
 
-Create your own recipes in `recipes/`:
+A project can add its own recipes next to the built-in ones, for a target Pilum doesn't support yet. List the folders in `.pilum.yml`:
 
 ```yaml
-name: my-recipe
-description: My deployment workflow
-provider: my-provider
-service: my-service    # Required - service type identifier
+# .pilum.yml
+recipes:
+  - ./deploy/recipes
+```
 
-required_fields:
-  - name: cluster
-    description: Kubernetes cluster name
-    type: string
-  - name: namespace
-    description: Target namespace
-    type: string
-    default: default  # Optional default
+Every `.yaml` or `.yml` file in those folders is loaded alongside the built-in recipes, so one `pilum deploy` can ship a Cloud Run service and a service on your own target. `--recipe-path <dir>` adds another folder for one run, and can be repeated. `pilum recipes` lists both kinds and shows which file each project recipe came from.
 
-optional_fields:
-  - name: replicas
-    description: Number of replicas
-    type: int
-    default: "1"
+```yaml
+# deploy/recipes/fly.yaml
+name: fly
+description: Deploy to Fly.io
+provider: fly
 
 steps:
-  - name: build
-    command: go build -o dist/app .
+  - name: build image
+    command: docker build -t registry.fly.io/${name}:${tag} .
+    execution_mode: service_dir    # runs in the folder holding pilum.yaml
+    timeout: 900
+    tags: [build]
+
+  - name: push image
+    command: docker push registry.fly.io/${name}:${tag}
     execution_mode: root
-    timeout: 300
+    tags: [push]
 
   - name: deploy
-    command: kubectl apply -f k8s/
+    command: fly deploy --app ${name} --image registry.fly.io/${name}:${tag}
     execution_mode: root
-    timeout: 60
+    tags: [deploy]
 ```
+
+A service uses it with `provider: fly`. The rules:
+
+- **A step named after a built-in step** (`build docker image`, `publish to registry`) with no `command:` runs Pilum's own handler for it.
+- **Commands** can use `${name}`, `${service.name}`, `${provider}`, `${region}`, `${project}` and `${tag}`. Other `pilum.yaml` values aren't available as variables yet ([#138](https://github.com/SID-Technologies/Pilum/issues/138)).
+- **A project recipe with the same `provider` and `service` as a built-in one replaces it**, with a warning on every run. Use this to adjust a built-in workflow without forking Pilum.
+- **Two project recipes with the same `provider` and `service` are an error**, as is a listed folder that doesn't exist.
+- **Telemetry** reports every project recipe and its steps as `custom`, including one that replaces a built-in recipe.
 
 See [recipes/README.md](recipes/README.md) for full documentation.
 
@@ -656,6 +663,7 @@ Map the schema URL to `pilum.yaml` files in **Settings > Languages & Frameworks 
 | `--no-warm` | | `false` | Skip `build.warm`, the shared cache fill before builds |
 | `--force` | `-f` | `false` | Override deployment lock |
 | `--github-status` | | `false` | Post commit status to GitHub |
+| `--recipe-path` | | | Also load recipes from this folder, alongside the built-in ones and the `recipes:` folders in `.pilum.yml`. Repeatable |
 
 ### Examples
 

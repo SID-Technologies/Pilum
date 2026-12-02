@@ -46,8 +46,8 @@ func CheckCmd() *cobra.Command {
 			}
 
 			// Load recipes
-			recipePath, _ := cmd.Flags().GetString("recipe-path")
-			recipes, err := loadRecipes(recipePath)
+			recipePaths, _ := cmd.Flags().GetStringSlice("recipe-path")
+			recipes, err := loadRecipes(recipePaths)
 			if err != nil {
 				return nil, err
 			}
@@ -202,7 +202,7 @@ func CheckCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringP("env", "e", "", "Environment to apply (merges overrides from environments block)")
-	cmd.Flags().String("recipe-path", "", "Load recipes from a directory instead of embedded recipes")
+	cmd.Flags().StringSlice("recipe-path", nil, "Also load recipes from this directory (repeatable); one with a built-in recipe's name replaces it")
 
 	return cmd
 }

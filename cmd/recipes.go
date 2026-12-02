@@ -17,13 +17,14 @@ func RecipesCmd() *cobra.Command {
 		Use:     "recipes [name]",
 		Aliases: []string{"providers"},
 		Short:   "List available recipes or describe a specific one",
-		Long:    "List all available deployment recipes, or pass a recipe name to see its required fields, optional fields, and deployment steps.",
-		Args:    cobra.MaximumNArgs(1),
-		RunE: withJSON(func(_ *cobra.Command, args []string) (any, error) {
-			recipes, err := recipe.LoadEmbeddedRecipes()
+		Long: "List all available deployment recipes, or pass a recipe name to see its required fields, optional fields, and deployment steps. " +
+			"Lists the project's own recipes too: the folders under recipes: in .pilum.yml, and any --recipe-path.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: withJSON(func(cmd *cobra.Command, args []string) (any, error) {
+			recipePaths, _ := cmd.Flags().GetStringSlice("recipe-path")
+			recipes, err := loadRecipes(recipePaths)
 			if err != nil {
-				return nil, exitcodes.WithCode(exitcodes.Config,
-					errors.Wrap(err, "failed to load recipes"))
+				return nil, err
 			}
 
 			// Sort recipes by name for consistent output
@@ -40,8 +41,18 @@ func RecipesCmd() *cobra.Command {
 			return describeRecipe(recipes, args[0])
 		}),
 	}
+	cmd.Flags().StringSlice("recipe-path", nil, "Also load recipes from this directory (repeatable); one with a built-in recipe's name replaces it")
 
 	return cmd
+}
+
+// listedSource is a recipe's source for the list view: empty when built in,
+// so only the project's own recipes are marked.
+func listedSource(r recipe.Info) string {
+	if r.IsBuiltin() {
+		return ""
+	}
+	return r.Source
 }
 
 func listRecipes(recipes []recipe.Info) (any, error) {
@@ -50,6 +61,7 @@ func listRecipes(recipes []recipe.Info) (any, error) {
 		items[i] = output.RecipeListItem{
 			Key:         r.Recipe.Name,
 			Description: r.Recipe.Description,
+			Source:      listedSource(r),
 		}
 	}
 
@@ -62,6 +74,7 @@ func listRecipes(recipes []recipe.Info) (any, error) {
 		Description string `json:"description"`
 		Provider    string `json:"provider"`
 		Service     string `json:"service,omitempty"`
+		Source      string `json:"source"`
 	}
 	result := make([]jsonRecipe, len(recipes))
 	for i, r := range recipes {
@@ -70,6 +83,7 @@ func listRecipes(recipes []recipe.Info) (any, error) {
 			Description: r.Recipe.Description,
 			Provider:    r.Provider,
 			Service:     r.Service,
+			Source:      r.Source,
 		}
 	}
 	return result, nil
@@ -105,6 +119,7 @@ func describeRecipe(recipes []recipe.Info, name string) (any, error) {
 		Description: r.Description,
 		Provider:    found.Provider,
 		Service:     found.Service,
+		Source:      found.Source,
 	}
 
 	for _, f := range r.RequiredFields {
