@@ -90,7 +90,7 @@ steps:
 
   - name: build docker image
     execution_mode: root
-    timeout: 300
+    timeout: 900
     tags:
       - build
 
