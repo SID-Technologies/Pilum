@@ -461,7 +461,8 @@ func TestStepTimeout(t *testing.T) {
 		{name: "flag default", opts: types.PipelineOptions{Timeout: 60}, want: 60},
 		{name: "recipe timeout beats the flag default", step: recipe.Step{Timeout: 300}, opts: types.PipelineOptions{Timeout: 60}, want: 300},
 		{name: "--timeout beats the recipe timeout", step: recipe.Step{Timeout: 300}, opts: types.PipelineOptions{Timeout: 1800, TimeoutSet: true}, want: 1800},
-		{name: "--timeout can shorten it too", step: recipe.Step{Timeout: 300}, opts: types.PipelineOptions{Timeout: 30, TimeoutSet: true}, want: 30},
+		{name: "--timeout never shortens a recipe timeout", step: recipe.Step{Timeout: 900}, opts: types.PipelineOptions{Timeout: 120, TimeoutSet: true}, want: 900},
+		{name: "--timeout sets steps without their own", opts: types.PipelineOptions{Timeout: 30, TimeoutSet: true}, want: 30},
 	}
 
 	for _, tt := range tests {
