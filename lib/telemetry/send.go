@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -92,43 +93,64 @@ func Flush(version string, runErr error) {
 		_ = os.WriteFile(p, body, 0o600)
 	}
 
-	accept, err := send(body)
+	rep, err := send(body)
 	if err != nil {
 		output.Debugf("telemetry not sent: %v", err)
 		return
 	}
-	if !accept {
+	until := now.Add(pauseFor).UTC()
+	output.Debugf("%s", describeReply(rep, until))
+	if !rep.Accept {
 		s := Load()
-		s.PausedUntil = now.Add(pauseFor).UTC().Format(time.RFC3339)
+		s.PausedUntil = until.Format(time.RFC3339)
 		_ = Save(s)
 	}
 }
 
-func send(body []byte) (accept bool, err error) {
+// reply is the endpoint's answer to a batch.
+type reply struct {
+	Accept   bool `json:"accept"`
+	Accepted int  `json:"accepted"`
+	Dropped  int  `json:"dropped"`
+}
+
+// describeReply is the debug line for a batch the endpoint answered. until is
+// when sending resumes if the endpoint asked to pause.
+func describeReply(r reply, until time.Time) string {
+	if !r.Accept {
+		return "telemetry paused by the endpoint until " + until.Format(time.RFC3339) + "; nothing is sent before then"
+	}
+	if r.Dropped > 0 {
+		return fmt.Sprintf("telemetry sent: %d accepted, %d dropped by the endpoint "+
+			"(this build reports values the endpoint's schema doesn't list)", r.Accepted, r.Dropped)
+	}
+	return fmt.Sprintf("telemetry sent: %d accepted", r.Accepted)
+}
+
+func send(body []byte) (reply, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint(), bytes.NewReader(body))
 	if err != nil {
-		return false, err
+		return reply{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	client := &http.Client{Timeout: sendTimeout}
 	res, err := client.Do(req)
 	if err != nil {
-		return false, err
+		return reply{}, err
 	}
 	defer func() { _ = res.Body.Close() }()
 
 	if res.StatusCode != http.StatusAccepted {
-		return false, errors.New("endpoint answered " + strconv.Itoa(res.StatusCode))
+		return reply{}, errors.New("endpoint answered " + strconv.Itoa(res.StatusCode))
 	}
-	var reply struct {
-		Accept bool `json:"accept"`
+	var rep reply
+	err = json.NewDecoder(res.Body).Decode(&rep)
+	if err != nil {
+		return reply{}, err
 	}
-	if err := json.NewDecoder(res.Body).Decode(&reply); err != nil {
-		return false, err
-	}
-	return reply.Accept, nil
+	return rep, nil
 }
