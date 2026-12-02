@@ -273,18 +273,23 @@ func (p *Pipeline) executeTask(svc serviceinfo.ServiceInfo, step *recipe.Step, t
 	return result
 }
 
+// stepTimeout is the step's timeout in seconds. A recipe's timeout replaces
+// the flag default. An explicit --timeout can raise a recipe's timeout but
+// never lowers it: a timeout is there to catch a hang, and -T 120 for a slow
+// deploy shouldn't cut a 15-minute docker build to two.
+func stepTimeout(step *recipe.Step, opts types.PipelineOptions) int {
+	if step.Timeout <= 0 {
+		return opts.Timeout
+	}
+	if !opts.TimeoutSet {
+		return step.Timeout
+	}
+	return max(step.Timeout, opts.Timeout)
+}
+
 // stepRetries picks a step's retry count: the step's retries, then --retries
 // when it was given, then the step's default_retries, then the --retries
 // default.
-// stepTimeout is the step's timeout in seconds. A recipe's timeout replaces
-// the flag default, and an explicit --timeout replaces both.
-func stepTimeout(step *recipe.Step, opts types.PipelineOptions) int {
-	if step.Timeout > 0 && !opts.TimeoutSet {
-		return step.Timeout
-	}
-	return opts.Timeout
-}
-
 func stepRetries(step *recipe.Step, opts types.PipelineOptions) int {
 	if step.Retries > 0 {
 		return step.Retries
