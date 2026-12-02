@@ -385,6 +385,28 @@ func TestLoadEmbeddedRecipes(t *testing.T) {
 	require.NotEmpty(t, recipes, "expected at least one embedded recipe")
 }
 
+// TestEmbeddedDockerBuildsGetFifteenMinutes guards the docker build timeout.
+// A cold build on a CI runner can pass five minutes (one timed out at 300s on
+// GitHub Actions), and a timed-out build fails the whole deploy.
+func TestEmbeddedDockerBuildsGetFifteenMinutes(t *testing.T) {
+	t.Parallel()
+
+	recipes, err := recipelib.LoadEmbeddedRecipes()
+	require.NoError(t, err)
+
+	found := 0
+	for _, info := range recipes {
+		for _, step := range info.Recipe.Steps {
+			if step.Name != "build docker image" {
+				continue
+			}
+			found++
+			require.GreaterOrEqual(t, step.Timeout, 900, "recipe %s: build docker image timeout", info.Recipe.Name)
+		}
+	}
+	require.NotZero(t, found, "expected embedded recipes with a build docker image step")
+}
+
 func TestEmbeddedRecipesHaveRequiredFields(t *testing.T) {
 	t.Parallel()
 
