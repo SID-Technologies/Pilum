@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -48,7 +49,7 @@ type deploymentOptions struct {
 	NoWarm       bool
 	Env          string
 	Provider     string
-	RecipePath   string
+	RecipePaths  []string
 }
 
 // getDeploymentOptions extracts all standard deployment flags from viper.
@@ -72,7 +73,7 @@ func getDeploymentOptions() deploymentOptions {
 		NoWarm:       viper.GetBool("no-warm"),
 		Env:          viper.GetString("env"),
 		Provider:     viper.GetString("provider"),
-		RecipePath:   viper.GetString("recipe-path"),
+		RecipePaths:  viper.GetStringSlice("recipe-path"),
 	}
 }
 
@@ -145,7 +146,7 @@ func addCommandFlags(cmd *cobra.Command, includeDryRun bool) {
 	cmd.Flags().String("provider", "", "Filter services by provider (e.g., gcp, aws, azure)")
 	cmd.Flags().BoolP("force", "f", false, "Force operation (override deployment lock)")
 	cmd.Flags().Bool("github-status", false, "Post commit status to GitHub (auto-detected in GitHub Actions)")
-	cmd.Flags().String("recipe-path", "", "Load recipes from a directory instead of embedded recipes")
+	cmd.Flags().StringSlice("recipe-path", nil, "Also load recipes from this directory (repeatable); one with a built-in recipe's name replaces it")
 
 	if includeDryRun {
 		cmd.Flags().BoolP("dry-run", "D", false, "Perform a dry run without executing the build")
@@ -204,7 +205,12 @@ func runPipeline(cmdName string, args []string, opts deploymentOptions, noServic
 	}
 
 	warnSchemaProblems(services)
-	recipeOf := telemetryServices(services, opts.RecipePath != "")
+
+	recipes, err := loadRecipes(opts.RecipePaths)
+	if err != nil {
+		return err
+	}
+	recipeOf := telemetryServices(services, recipes)
 
 	if len(services) == 0 {
 		// If the user explicitly named services but none were found, fail hard.
@@ -214,11 +220,6 @@ func runPipeline(cmdName string, args []string, opts deploymentOptions, noServic
 		}
 		output.Warning("%s", noServicesMsg)
 		return nil
-	}
-
-	recipes, err := loadRecipes(opts.RecipePath)
-	if err != nil {
-		return err
 	}
 
 	if len(recipes) == 0 {
@@ -357,9 +358,10 @@ func acquireLock(projectRoot, cmdName string, services []serviceinfo.ServiceInfo
 
 // telemetryServices records each service's recipe and build language for
 // telemetry and returns a display-name-to-recipe map for labeling step
-// results. Telemetry turns recipes that aren't built in into "custom", and
-// languages without a build template into "other".
-func telemetryServices(services []serviceinfo.ServiceInfo, customRecipes bool) map[string]string {
+// results. Telemetry turns recipes that aren't built in into "custom",
+// including a project recipe that replaces a built-in one, and languages
+// without a build template into "other".
+func telemetryServices(services []serviceinfo.ServiceInfo, loaded []recipe.Info) map[string]string {
 	recipes := make([]string, len(services))
 	languages := make([]string, len(services))
 	recipeOf := make(map[string]string, len(services))
@@ -368,7 +370,14 @@ func telemetryServices(services []serviceinfo.ServiceInfo, customRecipes bool) m
 		languages[i] = services[i].BuildConfig.Language
 		recipeOf[services[i].DisplayName()] = recipes[i]
 	}
-	telemetry.SetServices(recipes, customRecipes)
+	project := map[string]bool{}
+	for _, info := range loaded {
+		if !info.IsBuiltin() {
+			project[info.Recipe.Name] = true
+			project[info.RecipeKey()] = true
+		}
+	}
+	telemetry.SetServices(recipes, project)
 	telemetry.SetLanguages(languages)
 	return recipeOf
 }
@@ -509,18 +518,26 @@ func parseCommaSeparated(s string) []string {
 	return result
 }
 
-// loadRecipes loads the recipes in dir, or the embedded recipes when dir is empty.
-func loadRecipes(dir string) ([]recipe.Info, error) {
-	if dir == "" {
-		recipes, err := recipe.LoadEmbeddedRecipes()
-		if err != nil {
-			return nil, exitcodes.WithCode(exitcodes.Config, errors.Wrap(err, "error loading recipes"))
-		}
-		return recipes, nil
-	}
-	recipes, err := recipe.LoadRecipesFromDirectory(dir)
+// loadRecipes loads the built-in recipes together with the project's own:
+// the folders listed under recipes: in .pilum.yml, then each --recipe-path.
+func loadRecipes(flagDirs []string) ([]recipe.Info, error) {
+	dirs := append(projectRecipeDirs(), flagDirs...)
+	recipes, err := recipe.Load(dirs)
 	if err != nil {
-		return nil, exitcodes.WithCode(exitcodes.Config, errors.Wrap(err, "error loading recipes from %s", dir))
+		return nil, exitcodes.WithCode(exitcodes.Config, errors.Wrap(err, "error loading recipes"))
 	}
 	return recipes, nil
+}
+
+// projectRecipeDirs is the recipes: list in .pilum.yml, with relative paths
+// taken from the directory .pilum.yml is in.
+func projectRecipeDirs() []string {
+	dirs := viper.GetStringSlice("recipes")
+	base := filepath.Dir(viper.ConfigFileUsed())
+	for i, dir := range dirs {
+		if !filepath.IsAbs(dir) && viper.ConfigFileUsed() != "" {
+			dirs[i] = filepath.Join(base, dir)
+		}
+	}
+	return dirs
 }

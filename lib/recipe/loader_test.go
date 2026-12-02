@@ -432,3 +432,78 @@ func TestEmbeddedRecipesHaveRequiredFields(t *testing.T) {
 		})
 	}
 }
+
+func writeRecipe(t *testing.T, dir, file, body string) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, file), []byte(body), 0o644))
+}
+
+func TestLoadAddsProjectRecipesToTheBuiltinOnes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeRecipe(t, dir, "fly.yaml", "name: fly\nprovider: fly\nsteps:\n  - name: deploy\n    command: echo hi\n")
+
+	builtins, err := recipelib.LoadEmbeddedRecipes()
+	require.NoError(t, err)
+	got, err := recipelib.Load([]string{dir})
+	require.NoError(t, err)
+
+	require.Len(t, got, len(builtins)+1)
+	last := got[len(got)-1]
+	require.Equal(t, "fly", last.Recipe.Name)
+	require.Equal(t, filepath.Join(dir, "fly.yaml"), last.Source)
+	require.False(t, last.IsBuiltin())
+	require.True(t, got[0].IsBuiltin())
+}
+
+func TestLoadWithNoDirsIsTheBuiltinRecipes(t *testing.T) {
+	t.Parallel()
+	builtins, err := recipelib.LoadEmbeddedRecipes()
+	require.NoError(t, err)
+	got, err := recipelib.Load(nil)
+	require.NoError(t, err)
+	require.Equal(t, builtins, got)
+}
+
+func TestLoadLetsAProjectRecipeReplaceABuiltinOne(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeRecipe(t, dir, "run.yaml",
+		"name: my-cloud-run\nprovider: gcp\nservice: cloud-run\nsteps:\n  - name: deploy\n    command: echo mine\n")
+
+	builtins, err := recipelib.LoadEmbeddedRecipes()
+	require.NoError(t, err)
+	got, err := recipelib.Load([]string{dir})
+	require.NoError(t, err)
+
+	require.Len(t, got, len(builtins), "the override takes the built-in recipe's place instead of adding one")
+	var matches []recipelib.Info
+	for _, info := range got {
+		if info.RecipeKey() == "gcp-cloud-run" {
+			matches = append(matches, info)
+		}
+	}
+	require.Len(t, matches, 1)
+	require.Equal(t, "my-cloud-run", matches[0].Recipe.Name)
+	require.False(t, matches[0].IsBuiltin())
+}
+
+func TestLoadRefusesTheSameProjectRecipeTwice(t *testing.T) {
+	t.Parallel()
+	a, b := t.TempDir(), t.TempDir()
+	body := "name: fly\nprovider: fly\nsteps:\n  - name: deploy\n    command: echo hi\n"
+	writeRecipe(t, a, "fly.yaml", body)
+	writeRecipe(t, b, "fly.yaml", body)
+
+	_, err := recipelib.Load([]string{a, b})
+	require.ErrorContains(t, err, `recipe "fly" is defined twice`)
+	require.ErrorContains(t, err, a)
+	require.ErrorContains(t, err, b)
+}
+
+func TestLoadRefusesAMissingFolder(t *testing.T) {
+	t.Parallel()
+	_, err := recipelib.Load([]string{filepath.Join(t.TempDir(), "nope")})
+	require.Error(t, err, "a folder named in .pilum.yml or --recipe-path that isn't there is a mistake, not an empty set")
+}

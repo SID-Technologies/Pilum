@@ -173,11 +173,16 @@ func TestNoLeaks(t *testing.T) {
 	assert.Equal(t, "custom", events[3].Props["step"], "a step that isn't in the built-in recipe is custom")
 }
 
-func TestCustomRecipePathHidesNames(t *testing.T) {
-	r := &Run{Command: "build", Recipes: []string{"gcp-cloud-run"}, CustomRecipes: true,
-		Steps: []Step{{Recipe: "gcp-cloud-run", Name: "build binary", Err: errors.New("x")}}, Started: time.Now()}
+func TestProjectRecipeReplacingABuiltinHidesItsNames(t *testing.T) {
+	r := &Run{Command: "build", Recipes: []string{"gcp-cloud-run", "aws-ecs"},
+		ProjectRecipes: map[string]bool{"gcp-cloud-run": true},
+		Steps: []Step{
+			{Recipe: "gcp-cloud-run", Name: "build binary", Err: errors.New("x")},
+			{Recipe: "aws-ecs", Name: "build binary", Success: true},
+		}, Started: time.Now()}
 	events := BuildEvents(r, "dev", nil, time.Now())
-	assert.Equal(t, map[string]int64{"custom": 1}, events[0].Props["recipes"])
+	assert.Equal(t, map[string]int64{"custom": 1, "aws-ecs": 1}, events[0].Props["recipes"],
+		"only the replaced recipe is hidden; built-in recipes the project didn't touch keep their names")
 	assert.Equal(t, "custom", events[1].Props["recipe"])
 	assert.Equal(t, "custom", events[1].Props["step"])
 }
@@ -323,7 +328,7 @@ func TestFlushSendsWhenOn(t *testing.T) {
 	t.Setenv("PILUM_TELEMETRY", "1")
 
 	Begin("deploy", map[string]bool{"dry_run": true})
-	SetServices([]string{"homebrew"}, false)
+	SetServices([]string{"homebrew"}, nil)
 	Flush("v0.11.0", nil)
 
 	require.Equal(t, int32(1), hits.Load())

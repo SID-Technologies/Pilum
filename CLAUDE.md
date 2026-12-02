@@ -44,7 +44,7 @@ pilum delete-builds [services] # Clean dist/ directories (alias: clean)
 --debug, -d            # Enable debug output
 --timeout, -T          # Step timeout in seconds (default: 60)
 --max-workers          # Parallel workers (0 = auto)
---recipe-path          # Custom recipe directory (default: ./recipes)
+--recipe-path          # Extra recipe folder, loaded alongside built-ins (repeatable)
 --only-tags            # Run only steps with these tags (comma-separated)
 --exclude-tags         # Skip steps with these tags (comma-separated)
 ```
@@ -114,7 +114,7 @@ Provider-specific handlers take precedence over generic ones.
 
 ### Adding a New Provider
 
-1. **Create recipe YAML** in `recipes/` with `required_fields` and `steps`
+1. **Create recipe YAML** in `recipes/` with `required_fields` and `steps` (built-in recipes are embedded; projects add their own via `recipes:` in `.pilum.yml`, merged in `recipe.Load`)
 2. **Register handlers** in `lib/registry/commands.go` (optional - can use explicit commands)
 3. **Create ingredient** in `ingredients/<provider>/` for command generation (optional)
 

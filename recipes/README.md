@@ -1,6 +1,6 @@
 # Adding a New Recipe
 
-This guide explains how to add a new deployment recipe to Pilum.
+This guide explains how to add a new built-in recipe to Pilum itself. To add a recipe to your own project instead, put it in a folder listed under `recipes:` in your `.pilum.yml`; see [Custom Recipes](../README.md#custom-recipes) in the main README. The recipe format below is the same for both.
 
 ## Overview
 

@@ -122,7 +122,10 @@ func runRollback(args []string) (any, error) {
 	if len(services) == 0 {
 		return nil, exitcodes.WithCode(exitcodes.NoServices, errors.New("no services found matching: %s", strings.Join(names, ", ")))
 	}
-	recipeOf := telemetryServices(services, false)
+	// Rollback runs no recipe steps, so a broken recipe folder shouldn't stop
+	// it; the recipes only tell telemetry which names are the project's own.
+	loaded, _ := loadRecipes(nil)
+	recipeOf := telemetryServices(services, loaded)
 
 	// Revision names are per service and per region, so an explicit target
 	// only makes sense for a single instance.
