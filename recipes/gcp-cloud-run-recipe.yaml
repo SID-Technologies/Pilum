@@ -23,11 +23,11 @@ required_fields:
     description: Artifact Registry repository name (bare name, e.g. "my-repo" — not a full host/path)
     type: string
 
+optional_fields:
   - name: template
-    description: Dockerfile template name (path relative to _templates directory)
+    description: Shared Dockerfile at _templates/<template>, built from the project root. Without it, Pilum uses the Dockerfile next to pilum.yaml, built from the service's directory
     type: string
 
-optional_fields:
   - name: cloud_run.min_instances
     description: Minimum instances (0 for scale to zero)
     type: int

@@ -1,6 +1,8 @@
 package registry_test
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -71,6 +73,9 @@ func TestBuildDockerImageHandlerExecution(t *testing.T) {
 	reg := registry.NewCommandRegistry()
 	registry.RegisterDefaultHandlers(reg)
 
+	templates := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(templates, "golang-api.v1.dockerfile"), []byte("FROM scratch\n"), 0o600))
+
 	ctx := registry.StepContext{
 		Service: serviceinfo.ServiceInfo{
 			Name:     "myservice",
@@ -78,7 +83,7 @@ func TestBuildDockerImageHandlerExecution(t *testing.T) {
 			Template: "golang-api.v1.dockerfile",
 		},
 		ImageName:    "gcr.io/project/myservice:latest",
-		TemplatePath: "./_templates",
+		TemplatePath: templates,
 	}
 
 	handler, found := reg.GetHandler("build docker image", "")

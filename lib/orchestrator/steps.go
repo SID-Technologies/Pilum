@@ -142,18 +142,12 @@ func (p *Pipeline) generateCommand(svc serviceinfo.ServiceInfo, step *recipe.Ste
 		return nil
 	}
 
-	// Build context and execute handler
-	// Use service's registry_name, fall back to template path from options if service doesn't specify
-	templatePath := p.options.TemplatePath
-	if templatePath == "" {
-		templatePath = "./_templates"
-	}
 	ctx := registry.StepContext{
 		Service:      svc,
 		ImageName:    p.imageNames[svc.DisplayName()],
 		Tag:          build.ResolveTag(svc, p.options.Tag),
 		Registry:     svc.RegistryName,
-		TemplatePath: templatePath,
+		TemplatePath: p.templateDir(),
 	}
 
 	result := handler(ctx)

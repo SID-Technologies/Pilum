@@ -29,10 +29,6 @@ required_fields:
     description: Image repository without a tag (e.g. us-central1-docker.pkg.dev/proj/repo/app); the tag comes from --tag
     type: string
 
-  - name: template
-    description: Dockerfile template name (path relative to _templates directory)
-    type: string
-
   - name: mig.name
     description: Name of the existing managed instance group
     type: string
@@ -46,6 +42,10 @@ required_fields:
     type: string
 
 optional_fields:
+  - name: template
+    description: Shared Dockerfile at _templates/<template>, built from the project root. Without it, Pilum uses the Dockerfile next to pilum.yaml, built from the service's directory
+    type: string
+
   - name: mig.image_metadata_key
     description: Instance metadata key the template's startup script reads the image from
     type: string

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/sid-technologies/pilum/ingredients/aws"
+	"github.com/sid-technologies/pilum/ingredients/docker"
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/exitcodes"
 	"github.com/sid-technologies/pilum/lib/output"
@@ -131,6 +132,9 @@ func CheckCmd() *cobra.Command {
 				if err == nil {
 					err = aws.ValidateLambda(service)
 				}
+				if err == nil && buildsImage(recipe) {
+					_, _, err = docker.ResolveDockerfile(service, docker.DefaultTemplateDir)
+				}
 				if err != nil {
 					allValid = false
 					validationErr := exitcodes.WithCode(exitcodes.Config,
@@ -207,6 +211,17 @@ func CheckCmd() *cobra.Command {
 // warnings. Top-level keys the schema doesn't define are warnings, not
 // errors, because custom recipes read their own; keys the service's recipe
 // names are not reported.
+// buildsImage reports whether a recipe has a docker build step, so its
+// services need a Dockerfile.
+func buildsImage(rcp recipe.Recipe) bool {
+	for i := range rcp.Steps {
+		if rcp.Steps[i].Name == "build docker image" {
+			return true
+		}
+	}
+	return false
+}
+
 func schemaFindings(svc *serviceinfo.ServiceInfo, rcp recipe.Recipe, topLevelKeys []string) (schemaErrors, warnings []string) {
 	for _, problem := range svc.SchemaProblems {
 		if problem.Warning {
