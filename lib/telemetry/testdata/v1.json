@@ -1,5 +1,5 @@
 {
-  "$comment": "Pilum telemetry schema v1. The only events and values t.pilum.dev forwards. The Pilum CLI's tests check their constants against a copy of this file (lib/telemetry/testdata/v1.json), so change both together.",
+  "$comment": "Pilum telemetry schema v1. The only events and values t.pilum.dev forwards. The Pilum CLI's tests check their constants against a copy of this file (lib/telemetry/testdata/v1.json), so change both together. recipes covers every released CLI version: a recipe whose steps changed keeps its old step names too (aws-lambda was SAM-based, with steps build and deploy, up to v0.11).",
   "schema": 1,
   "limits": {
     "max_body_bytes": 32768,
@@ -18,7 +18,35 @@
   },
   "flags": ["dry_run", "only_changed", "no_deps", "no_warm", "force"],
   "recipes": {
-    "aws-lambda": ["build", "deploy"],
+    "aws-ecr-image": [
+      "build binary",
+      "login for build cache",
+      "build docker image",
+      "login to registry",
+      "create registry repository",
+      "publish to registry"
+    ],
+    "aws-ecs": [
+      "build binary",
+      "login for build cache",
+      "build docker image",
+      "login to registry",
+      "create registry repository",
+      "publish to registry",
+      "deploy to ecs",
+      "wait for ecs deployment"
+    ],
+    "aws-lambda": ["build", "deploy", "build binary", "deploy to lambda"],
+    "aws-lambda-image": [
+      "build binary",
+      "login for build cache",
+      "build docker image",
+      "login to registry",
+      "create registry repository",
+      "publish to registry",
+      "deploy to lambda"
+    ],
+    "aws-lambda-sam": ["build", "deploy"],
     "azure-container-apps": ["build binary", "build docker image", "publish to registry", "deploy to container app"],
     "cloudflare-pages": ["install dependencies", "build site", "deploy to pages"],
     "gcp-artifact-registry-image": ["build binary", "build docker image", "publish to registry"],

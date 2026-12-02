@@ -198,7 +198,10 @@ func TestOnlyActionableCommandsAreTracked(t *testing.T) {
 
 // TestSchemaMatchesWorker keeps the CLI in step with Pilum-Metrics-Worker's
 // schema/v1.json (copied into testdata). The Worker drops anything outside
-// it, so a new recipe or enum value must be added to both.
+// it, so a new recipe or enum value must be added to both. The Worker serves
+// every released CLI version, so its recipes may hold more than this build
+// has (older step names, retired recipes); what this build reports must be
+// in it.
 func TestSchemaMatchesWorker(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("testdata", "v1.json"))
 	require.NoError(t, err)
@@ -242,13 +245,14 @@ func TestSchemaMatchesWorker(t *testing.T) {
 
 	builtin := builtinSteps()
 	require.NotEmpty(t, builtin)
-	assert.Len(t, schema.Recipe, len(builtin), "every embedded recipe is in the Worker schema and vice versa")
-	for name, steps := range schema.Recipe {
-		want := map[string]bool{}
-		for _, s := range steps {
-			want[s] = true
+	for name, steps := range builtin {
+		accepted, ok := schema.Recipe[name]
+		if !assert.True(t, ok, "recipe %s is missing from the Worker schema, which drops its events", name) {
+			continue
 		}
-		assert.Equal(t, want, builtin[name], "steps of recipe %s", name)
+		for step := range steps {
+			assert.Contains(t, accepted, step, "step %q of recipe %s is missing from the Worker schema", step, name)
+		}
 	}
 }
 
