@@ -87,7 +87,9 @@ linters:
             - fmt.Print
             - fmt.Printf
             - fmt.Println
+            - fmt.Fprint
             - fmt.Fprintf
+            - strings.Builder.WriteString
         - name: max-control-nesting
           arguments:
             - 10
@@ -118,6 +120,10 @@ linters:
           - forcetypeassert
 
       - text: 'add-constant'
+        linters: [revive]
+      # lib/errors wraps the standard errors package on purpose.
+      - path: lib/errors/
+        text: 'package-naming'
         linters: [revive]
       - text: 'fieldalignment'
         linters: [govet]

@@ -2,7 +2,7 @@ package compose
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 )
 
 // MergeDefaults fills empty Dependency fields from the preset defaults.
@@ -57,7 +57,7 @@ func BuildDependencyService(dep Dependency) (*Service, []string) {
 		env = append(env, fmt.Sprintf("%s=%s", k, v))
 	}
 	if len(env) > 0 {
-		sort.Strings(env)
+		slices.Sort(env)
 		svc.Environment = env
 	}
 

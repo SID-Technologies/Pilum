@@ -166,6 +166,8 @@ func (p *Pipeline) generateCommand(svc serviceinfo.ServiceInfo, step *recipe.Ste
 		if v == nil {
 			return nil
 		}
+	default:
+		// Any other result is returned as is.
 	}
 
 	return result

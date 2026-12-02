@@ -3,7 +3,8 @@
 package suggest
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 )
 
@@ -88,11 +89,8 @@ func FindClosest(input string, candidates []string, maxResults int) []Match {
 	}
 
 	// Sort by distance (closest first), then alphabetically for ties
-	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].Distance != matches[j].Distance {
-			return matches[i].Distance < matches[j].Distance
-		}
-		return matches[i].Value < matches[j].Value
+	slices.SortFunc(matches, func(a, b Match) int {
+		return cmp.Or(cmp.Compare(a.Distance, b.Distance), cmp.Compare(a.Value, b.Value))
 	})
 
 	if len(matches) > maxResults {

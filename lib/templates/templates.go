@@ -4,7 +4,7 @@ package templates
 import (
 	"embed"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -93,7 +93,7 @@ func GetAvailableLanguages() []string {
 		}
 	}
 
-	sort.Strings(languages)
+	slices.Sort(languages)
 	return languages
 }
 

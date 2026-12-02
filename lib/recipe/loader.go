@@ -4,7 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/output"
@@ -59,7 +59,7 @@ func LoadRecipesFromDirectory(dirPath string) ([]Info, error) {
 	}
 
 	// Sort files by name to ensure consistent order
-	sort.Strings(yamlFiles)
+	slices.Sort(yamlFiles)
 
 	// Load recipes from each file
 	recipeInfos := make([]Info, 0, len(yamlFiles))
@@ -130,7 +130,7 @@ func loadRecipesFromFS(fsys fs.FS, root string) ([]Info, error) {
 		}
 	}
 
-	sort.Strings(yamlFiles)
+	slices.Sort(yamlFiles)
 
 	// Load recipes from each file
 	recipeInfos := make([]Info, 0, len(yamlFiles))
