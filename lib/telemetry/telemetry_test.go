@@ -133,10 +133,11 @@ func TestNoLeaks(t *testing.T) {
 	isolate(t)
 	t.Setenv("GITHUB_ACTIONS", "true")
 	r := &Run{
-		Command: "deploy",
-		Flags:   map[string]bool{"dry_run": false, "only_changed": true, "secret-flag-zz": true},
-		Recipes: []string{"gcp-cloud-run", "secret-svc-zz", "npm"},
-		Started: time.Now().Add(-90 * time.Second),
+		Command:   "deploy",
+		Flags:     map[string]bool{"dry_run": false, "only_changed": true, "secret-flag-zz": true},
+		Recipes:   []string{"gcp-cloud-run", "secret-svc-zz", "npm"},
+		Languages: []string{"golang", "secret-lang-zz", ""},
+		Started:   time.Now().Add(-90 * time.Second),
 		Steps: []Step{
 			{Recipe: "gcp-cloud-run", Name: "deploy to cloud run", Duration: 4 * time.Second,
 				Err: errors.New("token=abc123 at /home/x/proj: permission denied for project acme-prod-zz")},
@@ -151,7 +152,7 @@ func TestNoLeaks(t *testing.T) {
 	require.NoError(t, err)
 
 	text := string(body)
-	for _, leak := range []string{"secret-svc-zz", "secret-flag-zz", "abc123", "/home/x/proj", "acme-prod-zz", "my own step zz", "token="} {
+	for _, leak := range []string{"secret-svc-zz", "secret-flag-zz", "secret-lang-zz", "abc123", "/home/x/proj", "acme-prod-zz", "my own step zz", "token="} {
 		assert.NotContains(t, text, leak)
 	}
 
@@ -162,6 +163,7 @@ func TestNoLeaks(t *testing.T) {
 	assert.Equal(t, "deploy", run["exit_class"])
 	assert.Equal(t, "github_actions", run["ci_provider"])
 	assert.Equal(t, map[string]int64{"gcp-cloud-run": 1, "npm": 1, "custom": 1}, run["recipes"])
+	assert.Equal(t, map[string]int64{"go": 1, "other": 1, "none": 1}, run["languages"])
 	assert.Equal(t, map[string]bool{"dry_run": false, "only_changed": true}, run["flags"])
 
 	assert.Equal(t, "deploy to cloud run", events[1].Props["step"])
@@ -178,6 +180,16 @@ func TestCustomRecipePathHidesNames(t *testing.T) {
 	assert.Equal(t, map[string]int64{"custom": 1}, events[0].Props["recipes"])
 	assert.Equal(t, "custom", events[1].Props["recipe"])
 	assert.Equal(t, "custom", events[1].Props["step"])
+}
+
+func TestSafeLanguage(t *testing.T) {
+	for in, want := range map[string]string{
+		"go": "go", "Golang": "go", "typescript": "node", "C#": "dotnet", "c++": "cpp", "bun": "bun",
+		"": "none", "  ": "none",
+		"zig": "other", "acme-internal-lang": "other",
+	} {
+		assert.Equal(t, want, safeLanguage(in), "%q", in)
+	}
 }
 
 func TestVersionNormalised(t *testing.T) {
@@ -236,6 +248,11 @@ func TestSchemaMatchesWorker(t *testing.T) {
 		classes[c.class] = true
 	}
 	assert.Equal(t, sortedCopy(schema.Enums["error_class"]), sorted(classes))
+	languages := map[string]bool{"other": true, "none": true}
+	for lang := range knownLanguages() {
+		languages[lang] = true
+	}
+	assert.Equal(t, sortedCopy(schema.Enums["language"]), sorted(languages), "every build template is a language the Worker accepts")
 	assert.Equal(t, sortedCopy(schema.Enums["os"]), sorted(knownOS))
 	assert.Equal(t, sortedCopy(schema.Enums["arch"]), sorted(knownArch))
 	assert.Equal(t, []string{"dry_run", "force", "no_deps", "no_warm", "only_changed"}, sortedCopy(schema.Flags))

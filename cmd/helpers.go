@@ -355,17 +355,21 @@ func acquireLock(projectRoot, cmdName string, services []serviceinfo.ServiceInfo
 	}, nil
 }
 
-// telemetryServices records each service's recipe for telemetry and returns
-// a display-name-to-recipe map for labeling step results. Only recipe names
-// are recorded; telemetry turns any that aren't built in into "custom".
+// telemetryServices records each service's recipe and build language for
+// telemetry and returns a display-name-to-recipe map for labeling step
+// results. Telemetry turns recipes that aren't built in into "custom", and
+// languages without a build template into "other".
 func telemetryServices(services []serviceinfo.ServiceInfo, customRecipes bool) map[string]string {
 	recipes := make([]string, len(services))
+	languages := make([]string, len(services))
 	recipeOf := make(map[string]string, len(services))
 	for i := range services {
 		recipes[i] = services[i].RecipeKey()
+		languages[i] = services[i].BuildConfig.Language
 		recipeOf[services[i].DisplayName()] = recipes[i]
 	}
 	telemetry.SetServices(recipes, customRecipes)
+	telemetry.SetLanguages(languages)
 	return recipeOf
 }
 
