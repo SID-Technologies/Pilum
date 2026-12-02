@@ -477,7 +477,7 @@ func scaffoldDockerTemplate(r *recipe.Recipe, language string, values map[string
 
 	content, ok := examples.DockerfileFor(language)
 	if !ok {
-		output.Warning("No example Dockerfile for language '%s' - create _templates/<name> yourself and set 'template' in pilum.yaml", language)
+		output.Warning("No example Dockerfile for language '%s' - add a Dockerfile next to pilum.yaml, or create _templates/<name> and set 'template' in pilum.yaml", language)
 		return
 	}
 

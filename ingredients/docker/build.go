@@ -14,7 +14,9 @@ const DefaultPlatform = "linux/amd64"
 // cacheTag names the registry tag that holds an image's layer cache.
 const cacheTag = "buildcache"
 
-func GenerateDockerBuildCommand(service service.ServiceInfo, imageName, templatePath string) []string {
+// GenerateDockerBuildCommand builds the image from dockerfile with buildContext
+// as the build context; ResolveDockerfile picks both.
+func GenerateDockerBuildCommand(service service.ServiceInfo, imageName, dockerfile, buildContext string) []string {
 	platform := service.BuildConfig.Platform
 	if platform == "" {
 		platform = aws.LambdaPlatform(service)
@@ -69,7 +71,7 @@ func GenerateDockerBuildCommand(service service.ServiceInfo, imageName, template
 		cmd = append(cmd, "--build-arg", arg)
 	}
 
-	cmd = append(cmd, "-f", templatePath, ".")
+	cmd = append(cmd, "-f", dockerfile, buildContext)
 
 	return cmd
 }

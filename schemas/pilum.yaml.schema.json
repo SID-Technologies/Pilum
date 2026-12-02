@@ -73,7 +73,7 @@
     },
     "template": {
       "type": "string",
-      "description": "Dockerfile template name (resolved from _templates/ directory)"
+      "description": "Shared Dockerfile at _templates/<template>, built from the project root. Without it, Pilum uses the Dockerfile next to pilum.yaml, built from the service's directory"
     },
     "registry_name": {
       "type": "string",

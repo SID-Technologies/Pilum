@@ -21,15 +21,15 @@ required_fields:
     description: 12-digit AWS account ID that owns the ECR registry, as aws.account_id (quoted)
     type: string
 
-  - name: template
-    description: Dockerfile template name (path relative to _templates directory)
-    type: string
-
   - name: ecs.cluster
     description: ECS cluster name or ARN
     type: string
 
 optional_fields:
+  - name: template
+    description: Shared Dockerfile at _templates/<template>, built from the project root. Without it, Pilum uses the Dockerfile next to pilum.yaml, built from the service's directory
+    type: string
+
   - name: ecs.service
     description: ECS service name. Defaults to the service name.
     type: string

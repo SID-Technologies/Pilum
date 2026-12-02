@@ -41,9 +41,10 @@ func TestSchemaFindings(t *testing.T) {
 
 func TestCheckFailsOnSchemaErrors(t *testing.T) {
 	dir := t.TempDir()
-	svc := "name: svc-a\nprovider: gcp\ntype: gcp-cloud-run\nproject: p\nregion: us-central1\nregistry_name: r\ntemplate: t\ncloud_run:\n  cpu_throtling: false\n"
+	svc := "name: svc-a\nprovider: gcp\ntype: gcp-cloud-run\nproject: p\nregion: us-central1\nregistry_name: r\ncloud_run:\n  cpu_throtling: false\n"
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "svc-a"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "svc-a", "pilum.yaml"), []byte(svc), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "svc-a", "Dockerfile"), []byte("FROM scratch\n"), 0o600))
 	t.Chdir(dir)
 
 	cmd := CheckCmd()

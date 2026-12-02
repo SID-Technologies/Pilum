@@ -1,6 +1,8 @@
 package orchestrator
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/sid-technologies/pilum/lib/recipe"
@@ -182,7 +184,9 @@ func TestPipelineMultiRegionImageNamesDoNotCollide(t *testing.T) {
 		},
 	}
 
-	opts := types.PipelineOptions{Tag: "v1.0.0", DryRun: true}
+	templates := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(templates, "go"), []byte("FROM scratch\n"), 0o600))
+	opts := types.PipelineOptions{Tag: "v1.0.0", DryRun: true, TemplatePath: templates}
 
 	pipeline := NewPipeline(services, recipes, opts)
 	err := pipeline.Run()
@@ -677,4 +681,46 @@ func TestGenerateCommandResolvesEmptyTag(t *testing.T) {
 
 	substituted := p.generateCommand(svc, &recipe.Step{Name: "echo", Command: []string{"echo", "${tag}"}})
 	require.Equal(t, []string{"echo", "latest"}, substituted)
+}
+
+func dockerRecipe() []recipe.Info {
+	return []recipe.Info{{
+		Provider: "gcp",
+		Recipe: recipe.Recipe{
+			Name:     "gcp-cloud-run",
+			Provider: "gcp",
+			Steps: []recipe.Step{
+				{Name: "build docker image", ExecutionMode: "root", Tags: []string{"build"}},
+				{Name: "deploy to cloud run", ExecutionMode: "root", Tags: []string{"deploy"}},
+			},
+		},
+	}}
+}
+
+func TestPipelineRefusesAServiceWithNoDockerfile(t *testing.T) {
+	t.Parallel()
+
+	svcDir := t.TempDir()
+	services := []serviceinfo.ServiceInfo{{
+		Name: "api", Provider: "gcp", Project: "p", Region: "us-central1", RegistryName: "r", Path: svcDir,
+	}}
+	opts := types.PipelineOptions{Tag: "v1.0.0", DryRun: true, TemplatePath: filepath.Join(svcDir, "_templates")}
+
+	err := NewPipeline(services, dockerRecipe(), opts).Run()
+	require.ErrorContains(t, err, "service 'api'")
+	require.ErrorContains(t, err, "no Dockerfile")
+}
+
+func TestPipelineSkipsTheDockerfileCheckWhenNoBuildRuns(t *testing.T) {
+	t.Parallel()
+
+	svcDir := t.TempDir()
+	services := []serviceinfo.ServiceInfo{{
+		Name: "api", Provider: "gcp", Project: "p", Region: "us-central1", RegistryName: "r", Path: svcDir,
+	}}
+	opts := types.PipelineOptions{
+		Tag: "v1.0.0", DryRun: true, OnlyTags: []string{"deploy"}, TemplatePath: filepath.Join(svcDir, "_templates"),
+	}
+
+	require.NoError(t, NewPipeline(services, dockerRecipe(), opts).Run(), "--only-tags deploy builds nothing, so needs no Dockerfile")
 }

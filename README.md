@@ -80,16 +80,26 @@ Create a `pilum.yaml` in your project:
 # yaml-language-server: $schema=https://raw.githubusercontent.com/SID-Technologies/pilum/main/schemas/pilum.yaml.schema.json
 name: my-api
 provider: gcp
+type: gcp-cloud-run
 project: my-gcp-project
 region: us-central1
-registry_name: gcr.io/my-gcp-project
+registry_name: my-repo          # bare Artifact Registry repository name
 
 build:
   language: go
   version: "1.23"
 ```
 
-### 3. Validate your configuration
+### 3. Add a Dockerfile (container recipes)
+
+Recipes that build an image (Cloud Run, Cloud Run Jobs, ECS, Lambda images, Azure Container Apps, VMs) need a Dockerfile. Pilum looks in two places:
+
+1. **`template: <name>`** in `pilum.yaml` uses `_templates/<name>` at the project root, built from the project root. Use this to share one Dockerfile across many services; `SERVICE_NAME` is passed as a build arg so it can find each service's files.
+2. **Otherwise, a `Dockerfile` next to `pilum.yaml`**, built from that directory, the same as `docker build .` there.
+
+An explicit `template` wins when both exist. `pilum check` fails if a service has neither, before anything builds. `pilum init` writes a starter `_templates/<language>` for you.
+
+### 4. Validate your configuration
 
 ```bash
 pilum check
@@ -102,7 +112,7 @@ This validates your `pilum.yaml` against the recipe's required fields and the [J
 
 Other commands print the same problems as warnings and carry on.
 
-### 4. Deploy
+### 5. Deploy
 
 ```bash
 # Deploy all services
@@ -716,7 +726,7 @@ my-project/
 ├── .pilum/                    # State directory (gitignored)
 │   ├── history.jsonl          # Deployment history
 │   └── deploy.lock            # Deployment lock (temporary)
-├── _templates/                # Dockerfile templates
+├── _templates/                # Optional: Dockerfiles shared by services (template: <name>)
 ├── recipes/                  # Recipe definitions (YAML)
 │   ├── gcp-cloud-run-recipe.yaml
 │   ├── aws-lambda-recipe.yaml
@@ -726,6 +736,7 @@ my-project/
 ├── services/
 │   ├── api/
 │   │   ├── pilum.yaml
+│   │   ├── Dockerfile         # Used when pilum.yaml sets no template
 │   │   └── main.go
 │   └── worker/
 │       ├── pilum.yaml

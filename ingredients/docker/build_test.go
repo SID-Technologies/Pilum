@@ -46,7 +46,7 @@ func TestGenerateDockerBuildCommand(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			cmd := docker.GenerateDockerBuildCommand(tt.service, tt.imageName, tt.templatePath)
+			cmd := docker.GenerateDockerBuildCommand(tt.service, tt.imageName, tt.templatePath, ".")
 
 			require.Len(t, cmd, tt.expectedLen)
 			require.Equal(t, "docker", cmd[0])
@@ -63,7 +63,7 @@ func TestGenerateDockerBuildCommandImageTag(t *testing.T) {
 	}
 
 	imageName := "us-central1-docker.pkg.dev/project/repo/myservice:v1.0.0"
-	cmd := docker.GenerateDockerBuildCommand(service, imageName, "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(service, imageName, "Dockerfile", ".")
 
 	// Find -t flag and check image name
 	for i, arg := range cmd {
@@ -83,7 +83,7 @@ func TestGenerateDockerBuildCommandServiceName(t *testing.T) {
 		Path: "services/my-awesome-service",
 	}
 
-	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile", ".")
 
 	// Should contain SERVICE_NAME build arg with the service path (not name)
 	foundServiceName := false
@@ -111,7 +111,7 @@ func TestGenerateDockerBuildCommandWithEnvVars(t *testing.T) {
 		},
 	}
 
-	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile", ".")
 
 	// One --build-arg per variable, sorted, with commas kept inside a value.
 	var buildArgs []string
@@ -136,7 +136,7 @@ func TestGenerateDockerBuildCommandNoEnvVars(t *testing.T) {
 		EnvVars: []serviceinfo.EnvVars{},
 	}
 
-	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile", ".")
 
 	// Should only have SERVICE_NAME build arg
 	buildArgCount := 0
@@ -156,7 +156,7 @@ func TestGenerateDockerBuildCommandDockerfilePath(t *testing.T) {
 	}
 
 	templatePath := "./_templates/custom/Dockerfile.prod"
-	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", templatePath)
+	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", templatePath, ".")
 
 	// Should contain -f flag with correct path
 	for i, arg := range cmd {
@@ -175,7 +175,7 @@ func TestGenerateDockerBuildCommandContext(t *testing.T) {
 		Name: "myservice",
 	}
 
-	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(service, "image:tag", "Dockerfile", ".")
 
 	// Last argument should be build context "."
 	require.Equal(t, ".", cmd[len(cmd)-1])
@@ -198,7 +198,7 @@ func TestGenerateDockerBuildCommandAddsLatestAlias(t *testing.T) {
 	service := serviceinfo.ServiceInfo{Name: "myservice"}
 
 	cmd := docker.GenerateDockerBuildCommand(service,
-		"us-central1-docker.pkg.dev/proj/repo/mcp-controller:v1.0.0", "Dockerfile")
+		"us-central1-docker.pkg.dev/proj/repo/mcp-controller:v1.0.0", "Dockerfile", ".")
 
 	require.Equal(t, []string{
 		"us-central1-docker.pkg.dev/proj/repo/mcp-controller:v1.0.0",
@@ -212,7 +212,7 @@ func TestGenerateDockerBuildCommandNoAliasWhenAlreadyLatest(t *testing.T) {
 	service := serviceinfo.ServiceInfo{Name: "myservice"}
 
 	cmd := docker.GenerateDockerBuildCommand(service,
-		"gcr.io/project/myservice:latest", "Dockerfile")
+		"gcr.io/project/myservice:latest", "Dockerfile", ".")
 
 	require.Equal(t, []string{"gcr.io/project/myservice:latest"}, collectTags(cmd))
 }
@@ -224,7 +224,7 @@ func TestGenerateDockerBuildCommandNoAliasWhenUntagged(t *testing.T) {
 
 	// The only ":" is the registry port — not a tag separator.
 	cmd := docker.GenerateDockerBuildCommand(service,
-		"localhost:5000/myservice", "Dockerfile")
+		"localhost:5000/myservice", "Dockerfile", ".")
 
 	require.Equal(t, []string{"localhost:5000/myservice"}, collectTags(cmd))
 }
@@ -235,7 +235,7 @@ func TestGenerateDockerBuildCommandAliasWithRegistryPort(t *testing.T) {
 	service := serviceinfo.ServiceInfo{Name: "myservice"}
 
 	cmd := docker.GenerateDockerBuildCommand(service,
-		"localhost:5000/myservice:v2.1.0", "Dockerfile")
+		"localhost:5000/myservice:v2.1.0", "Dockerfile", ".")
 
 	require.Equal(t, []string{
 		"localhost:5000/myservice:v2.1.0",
@@ -246,11 +246,11 @@ func TestGenerateDockerBuildCommandAliasWithRegistryPort(t *testing.T) {
 func TestGenerateDockerBuildCommandPlatform(t *testing.T) {
 	t.Parallel()
 
-	cmd := docker.GenerateDockerBuildCommand(serviceinfo.ServiceInfo{Name: "svc"}, "img:v1", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(serviceinfo.ServiceInfo{Name: "svc"}, "img:v1", "Dockerfile", ".")
 	require.Equal(t, []string{"docker", "build", "--platform", "linux/amd64", "-t", "img:v1"}, cmd[:6])
 
 	arm := serviceinfo.ServiceInfo{Name: "svc", BuildConfig: serviceinfo.BuildConfig{Platform: "linux/arm64"}}
-	cmd = docker.GenerateDockerBuildCommand(arm, "img:v1", "Dockerfile")
+	cmd = docker.GenerateDockerBuildCommand(arm, "img:v1", "Dockerfile", ".")
 	require.Equal(t, []string{"docker", "build", "--platform", "linux/arm64"}, cmd[:4])
 }
 
@@ -258,7 +258,7 @@ func TestGenerateDockerBuildCommandRegistryCache(t *testing.T) {
 	t.Parallel()
 
 	svc := serviceinfo.ServiceInfo{Name: "svc", BuildConfig: serviceinfo.BuildConfig{DockerCache: true}}
-	cmd := docker.GenerateDockerBuildCommand(svc, "us-docker.pkg.dev/p/repo/svc:v1", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(svc, "us-docker.pkg.dev/p/repo/svc:v1", "Dockerfile", ".")
 
 	require.Equal(t, []string{
 		"docker", "buildx", "build",
@@ -270,7 +270,7 @@ func TestGenerateDockerBuildCommandRegistryCache(t *testing.T) {
 	}, cmd[:12])
 
 	// A registry port is not a tag.
-	cmd = docker.GenerateDockerBuildCommand(svc, "localhost:5000/svc", "Dockerfile")
+	cmd = docker.GenerateDockerBuildCommand(svc, "localhost:5000/svc", "Dockerfile", ".")
 	require.Contains(t, cmd, "type=registry,ref=localhost:5000/svc:buildcache")
 }
 
@@ -278,7 +278,7 @@ func TestGenerateDockerBuildCommandECRCache(t *testing.T) {
 	t.Parallel()
 
 	svc := serviceinfo.ServiceInfo{Name: "api", BuildConfig: serviceinfo.BuildConfig{DockerCache: true}}
-	cmd := docker.GenerateDockerBuildCommand(svc, "123456789012.dkr.ecr.us-east-1.amazonaws.com/api:v1", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(svc, "123456789012.dkr.ecr.us-east-1.amazonaws.com/api:v1", "Dockerfile", ".")
 
 	require.Contains(t, cmd, "type=registry,ref=123456789012.dkr.ecr.us-east-1.amazonaws.com/api:buildcache,"+
 		"mode=max,ignore-error=true,image-manifest=true,oci-mediatypes=true")
@@ -290,13 +290,13 @@ func TestGenerateDockerBuildCommandLambdaImage(t *testing.T) {
 	svc := *serviceinfo.NewServiceInfo(map[string]any{
 		"name": "fn", "provider": "aws", "type": "aws-lambda-image", "lambda": map[string]any{"architecture": "arm64"},
 	}, "fn")
-	cmd := docker.GenerateDockerBuildCommand(svc, "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn:v1", "Dockerfile")
+	cmd := docker.GenerateDockerBuildCommand(svc, "123456789012.dkr.ecr.us-east-1.amazonaws.com/fn:v1", "Dockerfile", ".")
 	require.Contains(t, cmd, "--provenance=false")
 	require.Equal(t, "linux/arm64", cmd[3])
 
 	// build.platform still wins, and other services keep provenance.
 	svc.BuildConfig.Platform = "linux/amd64"
-	require.Equal(t, "linux/amd64", docker.GenerateDockerBuildCommand(svc, "fn:v1", "Dockerfile")[3])
+	require.Equal(t, "linux/amd64", docker.GenerateDockerBuildCommand(svc, "fn:v1", "Dockerfile", ".")[3])
 	svc.Type = "aws-ecs"
-	require.NotContains(t, docker.GenerateDockerBuildCommand(svc, "fn:v1", "Dockerfile"), "--provenance=false")
+	require.NotContains(t, docker.GenerateDockerBuildCommand(svc, "fn:v1", "Dockerfile", "."), "--provenance=false")
 }

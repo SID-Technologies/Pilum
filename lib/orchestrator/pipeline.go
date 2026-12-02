@@ -6,6 +6,7 @@ import (
 
 	"github.com/sid-technologies/pilum/ingredients/aws"
 	"github.com/sid-technologies/pilum/ingredients/build"
+	"github.com/sid-technologies/pilum/ingredients/docker"
 	"github.com/sid-technologies/pilum/ingredients/gcp"
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/output"
@@ -208,6 +209,11 @@ func (p *Pipeline) validateServices() error {
 			return errors.Wrap(err, "service '%s' validation failed", svc.Name)
 		}
 
+		err = p.validateDockerfile(svc, rec)
+		if err != nil {
+			return errors.Wrap(err, "service '%s'", svc.Name)
+		}
+
 		if rec.Provider == "azure" && len(svc.Secrets) > 0 {
 			return errors.New("service '%s': secrets are not supported for Azure Container Apps yet; remove them and manage them with 'az containerapp secret set'", svc.Name)
 		}
@@ -217,6 +223,28 @@ func (p *Pipeline) validateServices() error {
 		}
 	}
 	return nil
+}
+
+// validateDockerfile finds the service's Dockerfile before anything runs,
+// when its recipe builds an image in this run. Without it the build step's
+// handler returns no command, which the pipeline treats as success.
+func (p *Pipeline) validateDockerfile(svc serviceinfo.ServiceInfo, rec recipe.Recipe) error {
+	for i := range rec.Steps {
+		if rec.Steps[i].Name != "build docker image" || p.shouldSkipStep(&rec.Steps[i]) {
+			continue
+		}
+		_, _, err := docker.ResolveDockerfile(svc, p.templateDir())
+		return err
+	}
+	return nil
+}
+
+// templateDir is where Dockerfile templates live, relative to the project root.
+func (p *Pipeline) templateDir() string {
+	if p.options.TemplatePath != "" {
+		return p.options.TemplatePath
+	}
+	return docker.DefaultTemplateDir
 }
 
 // validateMIGTemplateName rejects a tag that can't name a release template
