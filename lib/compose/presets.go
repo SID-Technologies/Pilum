@@ -4,7 +4,7 @@ package compose
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 )
 
 // Preset defines the default configuration for a built-in infrastructure type.
@@ -161,6 +161,6 @@ func SupportedTypes() []string {
 	for t := range presets {
 		types = append(types, t)
 	}
-	sort.Strings(types)
+	slices.Sort(types)
 	return types
 }

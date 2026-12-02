@@ -614,10 +614,10 @@ func generateServiceYAML(provider, service string, values, types map[string]stri
 	sb.WriteString("# See: https://github.com/sid-technologies/pilum\n\n")
 
 	// Core fields
-	sb.WriteString(fmt.Sprintf("name: %s\n", values["name"]))
-	sb.WriteString(fmt.Sprintf("provider: %s\n", provider))
+	fmt.Fprintf(&sb, "name: %s\n", values["name"])
+	fmt.Fprintf(&sb, "provider: %s\n", provider)
 	if service != "" {
-		sb.WriteString(fmt.Sprintf("type: %s-%s\n", provider, service))
+		fmt.Fprintf(&sb, "type: %s-%s\n", provider, service)
 	}
 
 	// Group values by section (nested keys like "cloud_run.min_instances")
@@ -656,28 +656,30 @@ func generateServiceYAML(provider, service string, values, types map[string]stri
 	// Write build configuration
 	sb.WriteString("\n# Build configuration\n")
 	sb.WriteString("build:\n")
-	sb.WriteString(fmt.Sprintf("  language: %s\n", buildConfig.Language))
-	sb.WriteString(fmt.Sprintf("  version: \"%s\"\n", buildConfig.Version))
-	sb.WriteString(fmt.Sprintf("  cmd: \"%s\"\n", buildConfig.Cmd))
+	fmt.Fprintf(&sb, "  language: %s\n", buildConfig.Language)
+	fmt.Fprintf(&sb, "  version: \"%s\"\n", buildConfig.Version)
+	fmt.Fprintf(&sb, "  cmd: \"%s\"\n", buildConfig.Cmd)
 
 	if len(buildConfig.EnvVars) > 0 {
 		sb.WriteString("  env_vars:\n")
 		for k, v := range buildConfig.EnvVars {
-			sb.WriteString(fmt.Sprintf("    %s: \"%s\"\n", k, v))
+			fmt.Fprintf(&sb, "    %s: \"%s\"\n", k, v)
 		}
 	}
 
 	if len(buildConfig.Flags) > 0 {
 		sb.WriteString("  flags:\n")
 		for k, v := range buildConfig.Flags {
-			sb.WriteString(fmt.Sprintf("    %s:\n", k))
+			fmt.Fprintf(&sb, "    %s:\n", k)
 			switch val := v.(type) {
 			case []any:
 				for _, item := range val {
-					sb.WriteString(fmt.Sprintf("      - \"%v\"\n", item))
+					fmt.Fprintf(&sb, "      - \"%v\"\n", item)
 				}
 			case string:
-				sb.WriteString(fmt.Sprintf("      - \"%s\"\n", val))
+				fmt.Fprintf(&sb, "      - \"%s\"\n", val)
+			default:
+				// Flags are written as a string or a list; skip anything else.
 			}
 		}
 	}
@@ -694,8 +696,8 @@ func generateServiceYAML(provider, service string, values, types map[string]stri
 
 	// Write nested sections (e.g., cloud_run, homebrew, lambda)
 	for section, fields := range nested {
-		sb.WriteString(fmt.Sprintf("\n# %s configuration\n", section))
-		sb.WriteString(fmt.Sprintf("%s:\n", section))
+		fmt.Fprintf(&sb, "\n# %s configuration\n", section)
+		fmt.Fprintf(&sb, "%s:\n", section)
 		for key, value := range fields {
 			fmt.Fprintf(&sb, "  %s: %s\n", key, yamlValue(value, types[section+"."+key]))
 		}

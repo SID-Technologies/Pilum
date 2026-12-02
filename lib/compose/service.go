@@ -2,7 +2,7 @@ package compose
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
@@ -43,7 +43,7 @@ func BuildServiceEntry(svc serviceinfo.ServiceInfo, index int, opts Options) *Se
 	}
 
 	if len(env) > 0 {
-		sort.Strings(env)
+		slices.Sort(env)
 		cs.Environment = env
 	}
 
@@ -79,6 +79,8 @@ func BuildServiceEntry(svc serviceinfo.ServiceInfo, index int, opts Options) *Se
 			cs.CPUs = cpu
 		case int:
 			cs.CPUs = fmt.Sprintf("%d", cpu)
+		default:
+			// Unset or another type: leave the compose default.
 		}
 	}
 

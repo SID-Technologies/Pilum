@@ -1,7 +1,8 @@
 package cmd
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/exitcodes"
@@ -28,8 +29,8 @@ func RecipesCmd() *cobra.Command {
 			}
 
 			// Sort recipes by name for consistent output
-			sort.Slice(recipes, func(i, j int) bool {
-				return recipes[i].Recipe.Name < recipes[j].Recipe.Name
+			slices.SortFunc(recipes, func(a, b recipe.Info) int {
+				return cmp.Compare(a.Recipe.Name, b.Recipe.Name)
 			})
 
 			// No args: list all recipes

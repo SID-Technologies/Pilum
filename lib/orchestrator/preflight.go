@@ -99,6 +99,8 @@ func invokesDocker(cmd any) bool {
 				first = s
 			}
 		}
+	default:
+		return false
 	}
 	return filepath.Base(first) == "docker"
 }

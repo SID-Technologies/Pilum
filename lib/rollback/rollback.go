@@ -7,7 +7,7 @@ package rollback
 
 import (
 	"encoding/json"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -493,7 +493,7 @@ func ParseExecutions(listJSON string) ([]Revision, error) {
 // something other than current, or "" if there is none.
 func PreviousImage(executions []Revision, current string) string {
 	sorted := append([]Revision(nil), executions...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Created.After(sorted[j].Created) })
+	slices.SortFunc(sorted, func(a, b Revision) int { return b.Created.Compare(a.Created) })
 	for _, e := range sorted {
 		if e.Image != "" && e.Image != current {
 			return e.Image

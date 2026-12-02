@@ -1,7 +1,8 @@
 package compose
 
 import (
-	"sort"
+	"cmp"
+	"slices"
 	"strings"
 
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
@@ -100,8 +101,8 @@ func Generate(services []serviceinfo.ServiceInfo, opts Options) *File {
 	// Sort services for deterministic port assignment
 	sorted := make([]serviceinfo.ServiceInfo, len(services))
 	copy(sorted, services)
-	sort.Slice(sorted, func(i, j int) bool {
-		return sorted[i].Name < sorted[j].Name
+	slices.SortFunc(sorted, func(a, b serviceinfo.ServiceInfo) int {
+		return cmp.Compare(a.Name, b.Name)
 	})
 
 	// Detect migration service

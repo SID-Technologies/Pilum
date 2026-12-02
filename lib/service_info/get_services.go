@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/sid-technologies/pilum/lib/configutil"
@@ -145,7 +145,9 @@ func FindServicesWithOptions(root string, opts DiscoveryOptions) ([]ServiceInfo,
 			return nil
 		}
 
-		content, err := os.ReadFile(path)
+		// The walk reads the user's own repository, which isn't a trust
+		// boundary: a symlink swapped mid-walk gains nothing.
+		content, err := os.ReadFile(path) //nolint:gosec // G122: see above
 		if err != nil {
 			return errors.Wrap(err, "error reading %s", path)
 		}
@@ -224,7 +226,7 @@ func applyEnvironment(config map[string]any, envName string, yamlPath string) (m
 		for k := range envsMap {
 			available = append(available, k)
 		}
-		sort.Strings(available)
+		slices.Sort(available)
 		return nil, fmt.Errorf(
 			"error in %s: environment %q not found (available: %v)",
 			yamlPath, envName, available,

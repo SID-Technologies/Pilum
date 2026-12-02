@@ -27,7 +27,7 @@ func WriteEnvFile(envPath string, services []serviceinfo.ServiceInfo, ports map[
 			continue
 		}
 		envName := serviceNameToEnvVar(svc.Name)
-		b.WriteString(fmt.Sprintf("VITE_%s_API_URL=http://localhost:%d/api/v1\n", envName, port))
+		fmt.Fprintf(&b, "VITE_%s_API_URL=http://localhost:%d/api/v1\n", envName, port)
 	}
 
 	dir := filepath.Dir(envPath)
