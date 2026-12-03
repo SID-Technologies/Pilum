@@ -133,7 +133,7 @@ func addCommandFlags(cmd *cobra.Command, includeDryRun bool) {
 	// Empty default lets pilum.yaml `version:` take precedence; falls through to "latest".
 	cmd.Flags().StringP("tag", "t", "", "Tag for the services (default: latest, or pilum.yaml `version:` if set)")
 	cmd.Flags().BoolP("debug", "d", false, "Enable debug mode")
-	cmd.Flags().IntP("timeout", "T", 60, "Timeout per step in seconds, for steps without their own (default 60). Raises a recipe step's timeout, never lowers it")
+	cmd.Flags().IntP("timeout", "T", 60, "Timeout per step in seconds, for steps without their own. Raises a recipe step's timeout, never lowers it")
 	cmd.Flags().IntP("retries", "r", 3, "Number of retries for the build process")
 	cmd.Flags().Int("max-workers", 0, "Maximum parallel workers (0 = auto)")
 	cmd.Flags().String("only-tags", "", "Only run steps with these tags (comma-separated)")
