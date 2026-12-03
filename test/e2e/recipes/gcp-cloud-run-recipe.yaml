@@ -1,7 +1,7 @@
 name: gcp-cloud-run
 description: Deploy to Google Cloud Run (E2E Test)
 provider: gcp
-service: cloud_run
+service: cloud-run
 
 steps:
   - name: build binary

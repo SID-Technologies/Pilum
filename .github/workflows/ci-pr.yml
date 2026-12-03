@@ -15,6 +15,8 @@ jobs:
     uses: ./.github/workflows/pre-commit.yml
   go-tests:
     uses: ./.github/workflows/gotest.yml
+  e2e-tests:
+    uses: ./.github/workflows/e2e.yml
   go-lint:
     uses: ./.github/workflows/golangci-lint.yml
   pr-label:

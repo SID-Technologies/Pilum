@@ -157,7 +157,7 @@ steps:
 | `${service.path}` | The folder holding its `pilum.yaml`, relative to where Pilum runs |
 | `${provider}`, `${region}`, `${project}` | Those fields of `pilum.yaml` (for a multi-region service, the region of this copy) |
 | `${tag}`, `${build.version}` | The tag: `--tag`, else `version:`, else `latest` |
-| `${image}` | The full image reference, with its tag |
+| `${image}` | The full image reference, with its tag. For a provider Pilum doesn't know, `<registry_name>/<image_name or name>:<tag>`, or `image:` if set |
 | `${registry}` | `registry_name` |
 | `${<dotted.path>}` | Any other `pilum.yaml` value, after `--env` overrides, such as `${fly.app}` or `${bucket}`. Unset, it falls back to the recipe field's `default:` |
 

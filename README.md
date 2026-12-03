@@ -174,27 +174,41 @@ name: fly
 description: Deploy to Fly.io
 provider: fly
 
+required_fields:
+  - name: fly.app
+    description: The Fly app to deploy to
+    type: string
+
 steps:
-  - name: build image
-    command: docker build -t registry.fly.io/${name}:${tag} .
-    execution_mode: service_dir    # runs in the folder holding pilum.yaml
+  - name: build docker image     # no command: Pilum's own step
+    execution_mode: root
     timeout: 900
     tags: [build]
 
-  - name: push image
-    command: docker push registry.fly.io/${name}:${tag}
+  - name: publish to registry    # no command: Pilum's own step
     execution_mode: root
     tags: [push]
 
-  - name: deploy
-    command: fly deploy --app ${name} --image registry.fly.io/${name}:${tag}
+  - name: deploy to fly
+    command: ["flyctl", "deploy", "--app", "${fly.app}", "--image", "${image}"]
     execution_mode: root
     tags: [deploy]
 ```
 
-A service uses it with `provider: fly`. The rules:
+```yaml
+# web/pilum.yaml
+name: web
+provider: fly
+registry_name: registry.fly.io
+image_name: acme-web      # Fly's registry wants the image named after the app
+fly:
+  app: acme-web
+```
+
+`pilum deploy` builds `web/Dockerfile`, pushes `registry.fly.io/acme-web:<tag>` and runs `flyctl deploy` with that image. [examples/custom-fly](examples/custom-fly) is this project, ready to run. The rules:
 
 - **A step named after a built-in step** (`build docker image`, `publish to registry`) with no `command:` runs Pilum's own handler for it.
+- **Images for a provider Pilum doesn't know** are named `<registry_name>/<image_name or name>:<tag>`. `image:` in `pilum.yaml` replaces everything before the tag, and is used as written if it already has a tag or digest.
 - **Commands** can use any `pilum.yaml` value by its dotted path: `${fly.app}` reads `app:` under `fly:`, after `--env` overrides. A field the recipe declares with a `default:` falls back to it. Pilum also provides `${name}`, `${service.path}`, `${provider}`, `${region}`, `${project}`, `${tag}`, `${image}` (the full image reference, with its tag) and `${registry}`. In a string command each value is shell-quoted; in a list command each value is one argument.
 - **An unknown variable is an error**, from `pilum check` and before a deploy starts, naming the step. To pass a shell variable through, write `$${HOME}`: the shell receives `${HOME}`.
 - **A project recipe with the same `provider` and `service` as a built-in one replaces it**, with a warning on every run. Use this to adjust a built-in workflow without forking Pilum.

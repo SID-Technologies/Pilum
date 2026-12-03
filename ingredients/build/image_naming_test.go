@@ -110,3 +110,78 @@ func TestResolveImageName_MIGContainerUsesImageRepository(t *testing.T) {
 	require.Equal(t, "us-central1-docker.pkg.dev/statio-499700/statio-499700/statio-egress-proxy:v2",
 		build.ResolveImageName(svc, svc.RegistryName, "v2"))
 }
+
+func TestResolveImageName_UnknownProvider(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		svc  serviceinfo.ServiceInfo
+		tag  string
+		want string
+	}{
+		{
+			name: "registry_name prefixes the image",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly", RegistryName: "registry.fly.io/acme"},
+			tag:  "v1",
+			want: "registry.fly.io/acme/web:v1",
+		},
+		{
+			name: "trailing slash on registry_name",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly", RegistryName: "registry.fly.io/acme/"},
+			tag:  "v1",
+			want: "registry.fly.io/acme/web:v1",
+		},
+		{
+			name: "image_name replaces the service name",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly", RegistryName: "ghcr.io/acme", ImageName: "site"},
+			tag:  "v1",
+			want: "ghcr.io/acme/site:v1",
+		},
+		{
+			name: "no registry_name keeps the bare name",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly"},
+			tag:  "v1",
+			want: "web:v1",
+		},
+		{
+			name: "image wins over registry_name",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly", RegistryName: "ignored", Image: "registry.fly.io/acme-web"},
+			tag:  "v1",
+			want: "registry.fly.io/acme-web:v1",
+		},
+		{
+			name: "image with a tag is used as written",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly", Image: "localhost:5000/web:pinned"},
+			tag:  "v1",
+			want: "localhost:5000/web:pinned",
+		},
+		{
+			name: "registry port is not a tag",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly", Image: "localhost:5000/web"},
+			tag:  "v1",
+			want: "localhost:5000/web:v1",
+		},
+		{
+			name: "image with a digest is used as written",
+			svc:  serviceinfo.ServiceInfo{Name: "web", Provider: "fly", Image: "ghcr.io/acme/web@sha256:abc"},
+			tag:  "v1",
+			want: "ghcr.io/acme/web@sha256:abc",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tt.want, build.ResolveImageName(tt.svc, tt.svc.RegistryName, tt.tag))
+		})
+	}
+}
+
+func TestResolveImageName_KnownProviderIgnoresImage(t *testing.T) {
+	t.Parallel()
+
+	// For a built-in provider, image: means a pre-built image the service
+	// deploys (from-image types), not the name of the one Pilum builds.
+	svc := serviceinfo.ServiceInfo{Name: "web", Provider: "azure", RegistryName: "acme", Image: "elsewhere/web"}
+	require.Equal(t, "acme.azurecr.io/web:v1", build.ResolveImageName(svc, svc.RegistryName, "v1"))
+}

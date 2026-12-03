@@ -3,6 +3,7 @@ type: homebrew
 provider: homebrew
 description: A test CLI tool
 license: MIT
+version: 1.0.0
 
 homebrew:
   project_url: https://github.com/test-org/cli-tool
