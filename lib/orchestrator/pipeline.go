@@ -11,6 +11,7 @@ import (
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/output"
 	"github.com/sid-technologies/pilum/lib/recipe"
+	"github.com/sid-technologies/pilum/lib/recipevars"
 	"github.com/sid-technologies/pilum/lib/registry"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/sysinfo"
@@ -207,6 +208,11 @@ func (p *Pipeline) validateServices() error {
 		err = aws.ValidateLambda(svc)
 		if err != nil {
 			return errors.Wrap(err, "service '%s' validation failed", svc.Name)
+		}
+
+		err = recipevars.Check(&rec, p.variables(svc), nil)
+		if err != nil {
+			return errors.Wrap(err, "service '%s'", svc.Name)
 		}
 
 		err = p.validateDockerfile(svc, rec)

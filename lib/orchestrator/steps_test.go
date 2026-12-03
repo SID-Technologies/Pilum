@@ -622,3 +622,43 @@ func TestPipelineExecuteTaskTypedNilCommandIsSuccess(t *testing.T) {
 	require.True(t, result.Success, "typed nil command should be treated as skip (success)")
 	require.Nil(t, result.Error)
 }
+
+func flyRecipe(command any) []recipe.Info {
+	return []recipe.Info{{
+		Provider: "fly",
+		Recipe: recipe.Recipe{
+			Name:           "fly",
+			Provider:       "fly",
+			OptionalFields: []recipe.Field{{Name: "fly.strategy", Default: "rolling"}},
+			Steps:          []recipe.Step{{Name: "deploy", Command: command, ExecutionMode: "service"}},
+		},
+	}}
+}
+
+func TestRunRefusesAnUnknownVariable(t *testing.T) {
+	t.Parallel()
+
+	services := []serviceinfo.ServiceInfo{{Name: "web", Provider: "fly", Config: map[string]any{}}}
+	pipeline := NewPipeline(services, flyRecipe("flyctl deploy --app ${fly.app}"), types.PipelineOptions{DryRun: true})
+
+	err := pipeline.Run()
+	require.ErrorContains(t, err, "service 'web'")
+	require.ErrorContains(t, err, "step 'deploy'")
+	require.ErrorContains(t, err, "unknown variable ${fly.app}")
+}
+
+func TestCommandsUseConfigValuesAndRecipeDefaults(t *testing.T) {
+	t.Parallel()
+
+	svc := serviceinfo.ServiceInfo{
+		Name:         "web",
+		Provider:     "fly",
+		RegistryName: "registry.fly.io/acme",
+		Config:       map[string]any{"fly": map[string]any{"app": "acme-web"}},
+	}
+	recipes := flyRecipe([]any{"flyctl", "deploy", "--app", "${fly.app}", "--strategy", "${fly.strategy}", "--image", "${image}", "$${HOME}"})
+	pipeline := NewPipeline([]serviceinfo.ServiceInfo{svc}, recipes, types.PipelineOptions{Tag: "v2"})
+
+	got := pipeline.generateCommand(svc, &recipes[0].Recipe.Steps[0])
+	require.Equal(t, []any{"flyctl", "deploy", "--app", "acme-web", "--strategy", "rolling", "--image", "web:v2", "${HOME}"}, got)
+}

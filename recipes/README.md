@@ -149,7 +149,21 @@ steps:
     timeout: 60
 ```
 
-Available variables: `${name}`, `${tag}`, `${provider}`, `${region}`, `${project}`
+### Variables
+
+| Variable | Value |
+|----------|-------|
+| `${name}`, `${service.name}` | The service's name |
+| `${service.path}` | The folder holding its `pilum.yaml`, relative to where Pilum runs |
+| `${provider}`, `${region}`, `${project}` | Those fields of `pilum.yaml` (for a multi-region service, the region of this copy) |
+| `${tag}`, `${build.version}` | The tag: `--tag`, else `version:`, else `latest` |
+| `${image}` | The full image reference, with its tag |
+| `${registry}` | `registry_name` |
+| `${<dotted.path>}` | Any other `pilum.yaml` value, after `--env` overrides, such as `${fly.app}` or `${bucket}`. Unset, it falls back to the recipe field's `default:` |
+
+In a string command (run with `sh -c`) each value is shell-quoted, so a value can't break out of its argument. In a list command each value is one argument, unquoted.
+
+A variable Pilum can't resolve is an error, raised by `pilum check` and before a deploy runs, naming the step. So is one that holds a list or a map. To pass a shell variable through, double the `$`: `$${HOME}` reaches the shell as `${HOME}`. `$HOME` without braces is left alone.
 
 ## Step 2: Register Handlers (Optional)
 
