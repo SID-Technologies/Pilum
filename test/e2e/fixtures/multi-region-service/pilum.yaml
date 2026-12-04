@@ -1,4 +1,5 @@
 name: global-api
+type: gcp-cloud-run
 provider: gcp
 project: test-project
 

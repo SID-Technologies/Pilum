@@ -278,7 +278,6 @@ provider: gcp
 project: test-project
 region: us-central1
 registry_name: test-project
-template: golang-api.v1.dockerfile
 
 build:
   language: go
@@ -300,6 +299,8 @@ package main
 func main() {}
 GO
 
+echo "FROM scratch" >"$TMP_FIXTURE/Dockerfile"
+
 cd "$TMP_FIXTURE"
 ENV_MERGE_OUTPUT=$(CI=true "$PILUM" deploy --dry-run 2>&1 || true)
 assert_contains "$ENV_MERGE_OUTPUT" \
@@ -309,6 +310,55 @@ print_separator
 print_success "8B4 complete"
 
 print_success "Test 8 complete (all 7 sub-tests passed)"
+
+# Test 9: a project recipe and a built-in recipe in one run. The project is
+# examples/custom-fly (its recipe folder named in .pilum.yml) plus a Cloud Run
+# service, dry-run against the REAL embedded recipes, so this covers what a
+# user gets: recipes loaded from .pilum.yml, config values as variables, and
+# image names for a provider Pilum doesn't know.
+print_header "Test 9: Custom Recipe Alongside a Built-in One"
+print_test "9: examples/custom-fly + a Cloud Run service, one dry run"
+
+MIXED=$(mktemp -d)
+trap 'rm -rf "$TMP_FIXTURE" "$MIXED"' EXIT
+cp -R "$PROJECT_ROOT/examples/custom-fly/." "$MIXED/"
+mkdir -p "$MIXED/api"
+cat >"$MIXED/api/pilum.yaml" <<'YAML'
+name: api
+type: gcp-cloud-run
+project: test-project
+region: us-central1
+registry_name: test-repo
+YAML
+echo "FROM scratch" >"$MIXED/api/Dockerfile"
+
+cd "$MIXED"
+CHECK_OUTPUT=$(CI=true "$PILUM" check 2>&1) || {
+    print_fail "pilum check failed on the mixed project"
+    echo "$CHECK_OUTPUT"
+    exit 1
+}
+MIXED_OUTPUT=$(CI=true "$PILUM" deploy --dry-run -t v9 2>&1) || {
+    print_fail "dry run failed on the mixed project"
+    echo "$MIXED_OUTPUT"
+    exit 1
+}
+assert_contains "$MIXED_OUTPUT" "gcloud run deploy api" "the Cloud Run service uses the built-in recipe"
+assert_contains "$MIXED_OUTPUT" "us-central1-docker.pkg.dev/test-project/test-repo/api:v9" "Cloud Run image naming is unchanged"
+assert_contains "$MIXED_OUTPUT" "docker push registry.fly.io/acme-web:v9" "a custom provider's image is <registry_name>/<image_name>"
+assert_contains "$MIXED_OUTPUT" "flyctl deploy --app acme-web --config web/fly.toml --image registry.fly.io/acme-web:v9 --strategy rolling" \
+    "config values and recipe defaults reach the custom command"
+
+# A typo in a command's variable must fail check, not reach the shell.
+sed -i.bak 's/{fly\.app}/{fly.ap}/' "$MIXED/recipes/fly.yaml"
+if TYPO_OUTPUT=$(CI=true "$PILUM" check 2>&1); then
+    print_fail "pilum check passed with an unknown variable in the recipe"
+    exit 1
+fi
+assert_contains "$TYPO_OUTPUT" "step 'deploy to fly'" "check names the step"
+assert_contains "$TYPO_OUTPUT" 'unknown variable ${fly.ap}' "check names the unresolved variable"
+print_separator
+print_success "Test 9 complete"
 
 # Summary
 print_header "All E2E Tests Complete"
@@ -320,6 +370,7 @@ echo -e "${GREEN}✓${RESET} Test 5: Dry-run mode"
 echo -e "${GREEN}✓${RESET} Test 6: Publish mode"
 echo -e "${GREEN}✓${RESET} Test 7: GitHub commit status — env detection"
 echo -e "${GREEN}✓${RESET} Test 8: New recipe types + sidecars + env-vars merge"
+echo -e "${GREEN}✓${RESET} Test 9: Custom recipe alongside a built-in one"
 echo ""
 
 # Generate coverage report from E2E tests

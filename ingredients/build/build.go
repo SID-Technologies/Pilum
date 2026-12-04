@@ -18,6 +18,13 @@ func ResolveImageName(service serviceinfo.ServiceInfo, registry, tag string) str
 	case service.Type == "gcp-mig-container" && service.Image != "":
 		// `image:` is the repository; the tag comes from --tag.
 		imageName = service.Image
+	case service.Image != "" && !knownImageProvider(service.Provider):
+		// A custom recipe's service names its image outright. One that
+		// already carries a tag or digest is used as written.
+		if hasTagOrDigest(service.Image) {
+			return service.Image
+		}
+		imageName = service.Image
 	case registry != "" && !isRegistryName(registry, service):
 		imageName = fmt.Sprintf("%s/%s", registry, imageBase)
 	default:
@@ -117,9 +124,33 @@ func generateProviderImageName(service serviceinfo.ServiceInfo, imageBase string
 	case "dockerhub":
 		return fmt.Sprintf("docker.io/%s", imageBase)
 	default:
-		// Unknown provider, use image base name only
+		// A provider Pilum doesn't know, such as a custom recipe's:
+		// registry_name is the registry and repository path, as written.
+		if service.RegistryName != "" {
+			return fmt.Sprintf("%s/%s", strings.TrimSuffix(service.RegistryName, "/"), imageBase)
+		}
 	}
 	return imageBase
+}
+
+// knownImageProvider reports whether generateProviderImageName builds the
+// image path for provider itself.
+func knownImageProvider(provider string) bool {
+	switch provider {
+	case "gcp", "aws", "azure", "github", "dockerhub":
+		return true
+	default:
+		return false
+	}
+}
+
+// hasTagOrDigest reports whether an image reference ends in :tag or @digest.
+// A colon before the last slash is a registry port, not a tag.
+func hasTagOrDigest(image string) bool {
+	if strings.Contains(image, "@") {
+		return true
+	}
+	return strings.Contains(image[strings.LastIndex(image, "/")+1:], ":")
 }
 
 // GenerateBuildCommandString returns just the command string for display/dry-run.

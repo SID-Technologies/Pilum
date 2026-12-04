@@ -1,0 +1,11 @@
+name: web
+provider: fly # matches the recipe in ../recipes/fly.yaml
+
+# Fly's registry wants the image named after the app:
+# registry.fly.io/acme-web:<tag>
+registry_name: registry.fly.io
+image_name: acme-web
+
+fly:
+  app: acme-web
+  # strategy: immediate   # optional; the recipe defaults it to rolling

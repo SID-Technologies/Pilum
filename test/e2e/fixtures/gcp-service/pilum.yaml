@@ -4,7 +4,6 @@ provider: gcp
 project: test-project
 region: us-central1
 registry_name: test-project
-template: golang-api.v1.dockerfile
 
 build:
   language: go

@@ -1,0 +1,41 @@
+# A project recipe for Fly.io, a target Pilum has no built-in recipe for.
+# .pilum.yml names this folder, so it loads alongside the built-in recipes.
+name: fly
+description: Build an image, push it to Fly's registry and deploy it to a Fly app
+provider: fly
+
+required_fields:
+  - name: fly.app
+    description: The Fly app to deploy to (create it once with `fly apps create`)
+    type: string
+
+  - name: registry_name
+    description: Where the image is pushed; registry.fly.io for Fly's own registry
+    type: string
+
+optional_fields:
+  - name: fly.strategy
+    description: How Fly replaces running machines (rolling, immediate, canary, bluegreen)
+    type: string
+    default: rolling
+
+steps:
+  # No command: these names run Pilum's own handlers. The image is
+  # <registry_name>/<image_name or name>:<tag>, the same ${image} below.
+  - name: build docker image
+    execution_mode: root
+    timeout: 900
+    tags: [build]
+
+  - name: publish to registry
+    execution_mode: root
+    timeout: 300
+    tags: [push]
+
+  # Only the deploy is Fly-specific. A list command runs without a shell,
+  # so each variable is one argument.
+  - name: deploy to fly
+    command: ["flyctl", "deploy", "--app", "${fly.app}", "--config", "${service.path}/fly.toml", "--image", "${image}", "--strategy", "${fly.strategy}"]
+    execution_mode: root
+    timeout: 600
+    tags: [deploy]

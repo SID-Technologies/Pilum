@@ -660,5 +660,5 @@ func TestCommandsUseConfigValuesAndRecipeDefaults(t *testing.T) {
 	pipeline := NewPipeline([]serviceinfo.ServiceInfo{svc}, recipes, types.PipelineOptions{Tag: "v2"})
 
 	got := pipeline.generateCommand(svc, &recipes[0].Recipe.Steps[0])
-	require.Equal(t, []any{"flyctl", "deploy", "--app", "acme-web", "--strategy", "rolling", "--image", "web:v2", "${HOME}"}, got)
+	require.Equal(t, []any{"flyctl", "deploy", "--app", "acme-web", "--strategy", "rolling", "--image", "registry.fly.io/acme/web:v2", "${HOME}"}, got)
 }
