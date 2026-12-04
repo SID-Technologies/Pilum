@@ -41,12 +41,12 @@ func TestRedactEnvVars(t *testing.T) {
 	t.Parallel()
 
 	envVars := map[string]string{
-		"GITHUB_TOKEN": "ghp_abc123",
-		"MY_API_KEY":   "sk-secret",
+		"GITHUB_TOKEN": "EXAMPLE_TOKEN",
+		"MY_API_KEY":   "EXAMPLE_API_KEY",
 		"HOME":         "/home/user",
 		"SERVICE_NAME": "my-app",
-		"AWS_SECRET":   "wJalrXUtnFEMI/K7MDENG",
-		"DB_PASSWORD":  "hunter2",
+		"AWS_SECRET":   "EXAMPLE_SECRET",
+		"DB_PASSWORD":  "EXAMPLE_PASSWORD",
 	}
 
 	redacted := redactEnvVars(envVars)

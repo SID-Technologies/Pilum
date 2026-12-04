@@ -59,8 +59,12 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-dan.flanagan93@gmail.com.
+reported to the community leaders responsible for enforcement through
+GitHub: use "Report content" on the comment, issue or pull request, or
+[report the user](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
+For anything that shouldn't be public, open a
+[private advisory](https://github.com/SID-Technologies/Pilum/security/advisories/new);
+only maintainers can see it.
 All complaints will be reviewed and investigated promptly and fairly.
 
 All community leaders are obligated to respect the privacy and security of the
