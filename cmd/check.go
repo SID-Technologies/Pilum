@@ -5,12 +5,14 @@ import (
 	"strings"
 
 	"github.com/sid-technologies/pilum/ingredients/aws"
+	"github.com/sid-technologies/pilum/ingredients/build"
 	"github.com/sid-technologies/pilum/ingredients/docker"
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/exitcodes"
 	"github.com/sid-technologies/pilum/lib/output"
 	"github.com/sid-technologies/pilum/lib/providers"
 	"github.com/sid-technologies/pilum/lib/recipe"
+	"github.com/sid-technologies/pilum/lib/recipevars"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/suggest"
 	"github.com/sid-technologies/pilum/schemas"
@@ -131,6 +133,9 @@ func CheckCmd() *cobra.Command {
 				err := recipe.ValidateService(&service)
 				if err == nil {
 					err = aws.ValidateLambda(service)
+				}
+				if err == nil {
+					err = recipevars.Check(&recipe, checkVariables(service, recipe), nil)
 				}
 				if err == nil && buildsImage(recipe) {
 					_, _, err = docker.ResolveDockerfile(service, docker.DefaultTemplateDir)
@@ -262,4 +267,11 @@ func schemaFindings(svc *serviceinfo.ServiceInfo, rcp recipe.Recipe, topLevelKey
 // nolint: gochecknoinits // Standard Cobra pattern for initializing commands
 func init() {
 	rootCmd.AddCommand(CheckCmd())
+}
+
+// checkVariables is what a deploy would substitute into service's commands,
+// with the tag a run without --tag would use.
+func checkVariables(service serviceinfo.ServiceInfo, rec recipe.Recipe) *recipevars.Values {
+	image := build.ResolveImageName(service, service.RegistryName, "")
+	return recipevars.New(service, &rec, image, build.ResolveTag(service, ""))
 }

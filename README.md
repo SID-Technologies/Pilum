@@ -195,7 +195,8 @@ steps:
 A service uses it with `provider: fly`. The rules:
 
 - **A step named after a built-in step** (`build docker image`, `publish to registry`) with no `command:` runs Pilum's own handler for it.
-- **Commands** can use `${name}`, `${service.name}`, `${provider}`, `${region}`, `${project}` and `${tag}`. Other `pilum.yaml` values aren't available as variables yet ([#138](https://github.com/SID-Technologies/Pilum/issues/138)).
+- **Commands** can use any `pilum.yaml` value by its dotted path: `${fly.app}` reads `app:` under `fly:`, after `--env` overrides. A field the recipe declares with a `default:` falls back to it. Pilum also provides `${name}`, `${service.path}`, `${provider}`, `${region}`, `${project}`, `${tag}`, `${image}` (the full image reference, with its tag) and `${registry}`. In a string command each value is shell-quoted; in a list command each value is one argument.
+- **An unknown variable is an error**, from `pilum check` and before a deploy starts, naming the step. To pass a shell variable through, write `$${HOME}`: the shell receives `${HOME}`.
 - **A project recipe with the same `provider` and `service` as a built-in one replaces it**, with a warning on every run. Use this to adjust a built-in workflow without forking Pilum.
 - **Two project recipes with the same `provider` and `service` are an error**, as is a listed folder that doesn't exist.
 - **Telemetry** reports every project recipe and its steps as `custom`, including one that replaces a built-in recipe.

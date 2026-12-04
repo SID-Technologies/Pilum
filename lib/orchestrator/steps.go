@@ -6,9 +6,9 @@ import (
 	"github.com/sid-technologies/pilum/ingredients/build"
 	"github.com/sid-technologies/pilum/lib/output"
 	"github.com/sid-technologies/pilum/lib/recipe"
+	"github.com/sid-technologies/pilum/lib/recipevars"
 	"github.com/sid-technologies/pilum/lib/registry"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
-	"github.com/sid-technologies/pilum/lib/shellutil"
 	"github.com/sid-technologies/pilum/lib/types"
 )
 
@@ -173,56 +173,28 @@ func (p *Pipeline) generateCommand(svc serviceinfo.ServiceInfo, step *recipe.Ste
 	return result
 }
 
-// substituteVars replaces ${var} patterns in commands.
-// For string commands (executed via sh -c), values are shell-quoted to prevent injection.
-// For []string/[]any commands (executed via exec.Command with separate args), values are
-// substituted without quoting since they don't pass through a shell.
+// substituteVars fills in a step command's ${...} variables (see recipevars).
+// validateServices has already checked every command, so an error here
+// means the config changed mid-run; the step is then given no command and
+// a warning, as a missing handler is.
 func (p *Pipeline) substituteVars(cmd any, svc serviceinfo.ServiceInfo) any {
-	tag := build.ResolveTag(svc, p.options.Tag)
-
-	// Shell-quoted replacer for string commands (passed to sh -c)
-	shellReplacer := strings.NewReplacer(
-		"${name}", shellutil.Quote(svc.Name),
-		"${service.name}", shellutil.Quote(svc.Name),
-		"${provider}", shellutil.Quote(svc.Provider),
-		"${region}", shellutil.Quote(svc.Region),
-		"${project}", shellutil.Quote(svc.Project),
-		"${build.version}", shellutil.Quote(tag),
-		"${tag}", shellutil.Quote(tag),
-	)
-
-	// Raw replacer for []string/[]any commands (exec.Command with separate args)
-	rawReplacer := strings.NewReplacer(
-		"${name}", svc.Name,
-		"${service.name}", svc.Name,
-		"${provider}", svc.Provider,
-		"${region}", svc.Region,
-		"${project}", svc.Project,
-		"${build.version}", tag,
-		"${tag}", tag,
-	)
-
-	switch v := cmd.(type) {
-	case string:
-		return shellReplacer.Replace(v)
-	case []string:
-		result := make([]string, len(v))
-		for i, s := range v {
-			result[i] = rawReplacer.Replace(s)
-		}
-		return result
-	case []any:
-		result := make([]any, len(v))
-		for i, item := range v {
-			if s, ok := item.(string); ok {
-				result[i] = rawReplacer.Replace(s)
-			} else {
-				result[i] = item
-			}
-		}
-		return result
+	result, err := p.variables(svc).Substitute(cmd)
+	if err != nil {
+		output.Warning("%s: %s", svc.DisplayName(), err)
+		return nil
 	}
-	return cmd
+	return result
+}
+
+// variables collects the values a service's step commands can use.
+func (p *Pipeline) variables(svc serviceinfo.ServiceInfo) *recipevars.Values {
+	var rec *recipe.Recipe
+	found, ok := p.getRecipeForService(svc)
+	if ok {
+		rec = &found
+	}
+	image := build.ResolveImageName(svc, svc.RegistryName, p.options.Tag)
+	return recipevars.New(svc, rec, image, build.ResolveTag(svc, p.options.Tag))
 }
 
 // getRecipeForService finds the recipe for a service (see recipe.Index.Lookup).

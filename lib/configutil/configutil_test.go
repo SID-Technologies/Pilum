@@ -587,3 +587,26 @@ func TestStringMap(t *testing.T) {
 		})
 	}
 }
+
+func TestNested(t *testing.T) {
+	t.Parallel()
+
+	config := map[string]any{"fly": map[string]any{"app": "web", "memory": 512, "empty": nil}}
+
+	got, ok := configutil.Nested(config, "fly", "app")
+	require.True(t, ok)
+	require.Equal(t, "web", got)
+
+	got, ok = configutil.Nested(config, "fly", "memory")
+	require.True(t, ok)
+	require.Equal(t, 512, got)
+
+	_, ok = configutil.Nested(config, "fly", "missing")
+	require.False(t, ok)
+	_, ok = configutil.Nested(config, "fly", "app", "deeper")
+	require.False(t, ok)
+	_, ok = configutil.Nested(config)
+	require.False(t, ok)
+	_, ok = configutil.Nested(nil, "fly")
+	require.False(t, ok)
+}

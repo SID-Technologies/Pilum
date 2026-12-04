@@ -246,3 +246,31 @@ func GetNestedString(config map[string]any, keys ...string) string {
 
 	return ""
 }
+
+// ScalarString formats a YAML scalar (string, bool or number) as text.
+// It reports false for anything else: a map, a list or a missing value.
+func ScalarString(v any) (string, bool) {
+	return scalarString(v)
+}
+
+// Nested returns the value at a path of keys, such as "fly", "app", and
+// whether every key along the path exists.
+func Nested(config map[string]any, keys ...string) (any, bool) {
+	if len(keys) == 0 {
+		return nil, false
+	}
+
+	var current any = config
+	for _, key := range keys {
+		m, ok := current.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		current, ok = m[key]
+		if !ok {
+			return nil, false
+		}
+	}
+
+	return current, true
+}
