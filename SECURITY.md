@@ -6,7 +6,7 @@ Please report security vulnerabilities privately through GitHub, not as a public
 
 **[Report a vulnerability](https://github.com/SID-Technologies/Pilum/security/advisories/new)** (Security tab → Report a vulnerability)
 
-This opens a private advisory visible only to maintainers until a fix is ready. If you'd rather not use GitHub, email **dan.flanagan93@gmail.com** with "Pilum security" in the subject.
+This opens a private advisory visible only to maintainers until a fix is ready.
 
 Include what you can:
 - The recipe/ingredient or code path involved
