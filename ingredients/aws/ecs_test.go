@@ -71,4 +71,6 @@ func TestECSStatusAndLogs(t *testing.T) {
 		"--output", "json", "--region", "us-east-1", "--profile", "prod"}, aws.GenerateECSStatusCommand(svc))
 	require.Equal(t, []string{"aws", "logs", "tail", "/ecs/api", "--region", "us-east-1", "--profile", "prod", "--follow"},
 		aws.GenerateECSLogsCommand(svc, true))
+	require.Equal(t, []string{"aws", "logs", "tail", "/ecs/api", "--region", "us-east-1", "--profile", "prod", "--since", "1d"},
+		aws.GenerateECSLogsCommand(svc, false))
 }

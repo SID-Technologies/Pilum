@@ -44,6 +44,7 @@ type deploymentOptions struct {
 	MaxWorkers   int
 	OnlyTags     []string
 	ExcludeTags  []string
+	TagsImplied  bool // tag filters are the command's defaults, not flags
 	OnlyChanged  bool
 	Since        string
 	NoDeps       bool
@@ -93,6 +94,7 @@ func (o deploymentOptions) toPipelineOptions() types.PipelineOptions {
 		MaxWorkers:  o.MaxWorkers,
 		OnlyTags:    o.OnlyTags,
 		ExcludeTags: o.ExcludeTags,
+		TagsImplied: o.TagsImplied,
 		NoDeps:      o.NoDeps,
 		FailFast:    o.FailFast,
 		NoWarm:      o.NoWarm,
@@ -233,6 +235,19 @@ func runPipeline(cmdName string, args []string, opts deploymentOptions, noServic
 		return nil
 	}
 
+	pipelineOpts := opts.toPipelineOptions()
+	pipeline := orchestrator.NewPipeline(services, recipes, pipelineOpts)
+
+	// Before the lock, commit status, webhooks and history: tag filters that
+	// select nothing are a usage error, not a failed deploy.
+	nothingToRun, err := pipeline.CheckTagFilters()
+	if err != nil {
+		return exitcodes.WithCode(exitcodes.InvalidArgs, err)
+	}
+	if nothingToRun {
+		return nil
+	}
+
 	// Acquire deployment lock (skip for dry-runs). Without a project root the
 	// lock lives in the working directory rather than being skipped.
 	if !opts.DryRun {
@@ -277,8 +292,6 @@ func runPipeline(cmdName string, args []string, opts deploymentOptions, noServic
 		})
 	}
 
-	pipelineOpts := opts.toPipelineOptions()
-	pipeline := orchestrator.NewPipeline(services, recipes, pipelineOpts)
 	startTime := time.Now()
 	runErr := pipeline.Run()
 	duration := time.Since(startTime).Round(time.Second)

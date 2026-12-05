@@ -408,6 +408,41 @@ func (o *PipelineOutput) PrintComplete(results []types.TaskResult) {
 	Println()
 }
 
+// PrintDryRunComplete prints the summary of a dry run: what would run. A dry
+// run executes nothing, so the deploy summary ("0/0 services completed
+// successfully", "Total time: 0ms") read like a deploy that found nothing to
+// do.
+func (o *PipelineOutput) PrintDryRunComplete(services, steps int) {
+	if IsJSON() {
+		return
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	summary := fmt.Sprintf("%d service%s, %d step%s would run",
+		services, plural(services, "", "s"), steps, plural(steps, "", "s"))
+
+	if IsQuiet() {
+		fmt.Printf("DRY RUN: %s\n", summary)
+		return
+	}
+
+	fmt.Println()
+	fmt.Printf("%s%s Complete %s%s\n", colorPrimary, rule(3), rule(40), colorReset)
+	fmt.Printf("  %s%s%s Dry run: %s\n", colorInfo, symbolDryRun, colorReset, summary)
+
+	if len(o.unbuiltDeps) > 0 {
+		fmt.Printf("  %s%s%s %d dependenc%s would NOT be built or updated (not part of this run):\n",
+			colorWarning, symbolWarning, colorReset,
+			len(o.unbuiltDeps), plural(len(o.unbuiltDeps), "y", "ies"))
+
+		for _, d := range o.unbuiltDeps {
+			fmt.Printf("     %s → %s\n", d.Service, d.Dependency)
+		}
+	}
+	fmt.Println()
+}
+
 // plural picks a suffix for n.
 func plural(n int, one, many string) string {
 	if n == 1 {
