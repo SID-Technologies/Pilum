@@ -1,9 +1,13 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/exitcodes"
@@ -81,7 +85,10 @@ func runLogs(serviceName string) (any, error) {
 			errors.New("logs not available for provider '%s'", svc.Provider))
 	}
 
-	logsCmd, err := query.GenerateLogsCommand(svc, lines, follow)
+	// Cloud Run follows by polling Cloud Logging, from a normal snapshot.
+	polling := follow && query.FollowsByPolling(svc)
+
+	logsCmd, err := query.GenerateLogsCommand(svc, lines, follow && !polling)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +98,7 @@ func runLogs(serviceName string) (any, error) {
 	}
 
 	// Follow mode: pipe directly to terminal
-	if follow {
+	if follow && !polling {
 		return nil, runFollowMode(logsCmd)
 	}
 
@@ -113,6 +120,10 @@ func runLogs(serviceName string) (any, error) {
 		return nil, captureErr
 	}
 
+	if polling {
+		return nil, followCloudLogging(svc, logOutput, timeout, debug)
+	}
+
 	logOutput = query.RenderLogs(svc, logOutput)
 	logOutput = query.LimitLogLines(svc, logOutput, lines)
 	fmt.Print(logOutput)
@@ -123,6 +134,36 @@ func runLogs(serviceName string) (any, error) {
 		Output  string `json:"output"`
 	}
 	return jsonLogs{Service: svc.DisplayName(), Output: logOutput}, nil
+}
+
+// followCloudLogging prints the snapshot, then new entries every few
+// seconds until interrupted (Ctrl-C ends it cleanly).
+func followCloudLogging(svc serviceinfo.ServiceInfo, snapshot string, timeout int, debug bool) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	follower := &query.Follower{
+		Service: svc,
+		Run: func(c []string) (string, error) {
+			if debug {
+				output.Debugf("Logs command: %v", c)
+			}
+			// No retries here: the next poll is the retry.
+			return workers.CaptureWorker(workers.NewTaskInfo(c, "", svc.DisplayName(), "root", nil, nil, timeout, debug, 0))
+		},
+		Print: func(line string) { fmt.Println(line) },
+		Warn:  func(msg string) { output.Warning("%s", msg) },
+		Sleep: func(ctx context.Context, d time.Duration) {
+			t := time.NewTimer(d)
+			defer t.Stop()
+			select {
+			case <-ctx.Done():
+			case <-t.C:
+			}
+		},
+		Now: time.Now,
+	}
+	return follower.Follow(ctx, snapshot)
 }
 
 func runFollowMode(args []string) error {
