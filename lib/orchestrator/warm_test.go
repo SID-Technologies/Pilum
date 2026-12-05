@@ -174,6 +174,11 @@ func TestPipelineDryRunShowsWarm(t *testing.T) {
 	require.NoError(t, p.Run())
 
 	require.Equal(t, types.DryRunEntry{Service: "a,b", Step: warmStepName, Command: "go build ./..."}, p.dryRunResults[0])
+
+	// The warm-up is shared, not a service's step: the summary counts neither.
+	serviceCount, steps := p.dryRunCounts()
+	require.Equal(t, 2, serviceCount)
+	require.Equal(t, len(p.dryRunResults)-1, steps)
 }
 
 // goModule writes a Go module with a main package per service under root and

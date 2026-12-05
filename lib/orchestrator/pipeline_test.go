@@ -146,6 +146,11 @@ func TestPipelineDryRun(t *testing.T) {
 	err := pipeline.Run()
 
 	require.NoError(t, err)
+	require.Empty(t, pipeline.Results(), "a dry run executes nothing")
+
+	serviceCount, steps := pipeline.dryRunCounts()
+	require.Equal(t, 2, serviceCount)
+	require.Equal(t, 4, steps)
 }
 
 // TestPipelineMultiRegionImageNamesDoNotCollide guards against a regression

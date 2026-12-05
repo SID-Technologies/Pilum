@@ -123,6 +123,14 @@ func (p *Pipeline) Run() error {
 		return nil
 	}
 
+	nothingToRun, err := p.CheckTagFilters()
+	if err != nil {
+		return err
+	}
+	if nothingToRun {
+		return nil
+	}
+
 	// Pre-calculate image names for all services. Keyed by DisplayName(), not
 	// Name: multi-region instances of the same service share Name but must
 	// resolve to different region-scoped image names (GCP embeds the region
@@ -158,8 +166,30 @@ func (p *Pipeline) Run() error {
 		return nil
 	}
 
+	if p.options.DryRun {
+		services, steps := p.dryRunCounts()
+		p.output.PrintDryRunComplete(services, steps)
+		return nil
+	}
+
 	p.output.PrintComplete(p.results)
 	return runErr
+}
+
+// dryRunCounts returns how many services have a step in the dry run, and how
+// many steps would run. The shared cache warm-up is not a service's step, so
+// it counts toward neither.
+func (p *Pipeline) dryRunCounts() (services, steps int) {
+	seen := make(map[string]bool)
+	for _, entry := range p.dryRunResults {
+		if entry.Step == warmStepName {
+			continue
+		}
+		seen[entry.Service] = true
+		steps++
+	}
+
+	return len(seen), steps
 }
 
 // validateServices validates all services before execution.

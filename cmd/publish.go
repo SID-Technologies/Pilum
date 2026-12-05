@@ -19,6 +19,7 @@ func PublishCmd() *cobra.Command {
 			// Default to excluding "deploy" tag if no tags specified
 			if len(opts.ExcludeTags) == 0 && len(opts.OnlyTags) == 0 {
 				opts.ExcludeTags = []string{"deploy"}
+				opts.TagsImplied = true
 			}
 
 			return runPipeline("publish", args, opts, "No services found to publish")

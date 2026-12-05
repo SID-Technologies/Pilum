@@ -23,6 +23,7 @@ func BuildCmd() *cobra.Command {
 			// Default to "build" tag if no tags specified
 			if len(opts.OnlyTags) == 0 {
 				opts.OnlyTags = []string{"build"}
+				opts.TagsImplied = true
 			}
 
 			return runPipeline("build", args, opts, "No services found to build")

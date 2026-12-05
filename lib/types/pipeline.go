@@ -38,7 +38,12 @@ type PipelineOptions struct {
 	MaxSteps     int      // Maximum number of steps to run (0 = all)
 	ExcludeTags  []string // Exclude steps with these tags (e.g., "deploy")
 	OnlyTags     []string // Only run steps with these tags (e.g., "deploy")
-	NoDeps       bool     // Disable wave-based deployment ordering
-	FailFast     bool     // Stop every service at the first failure
-	NoWarm       bool     // Skip the build.warm phase
+	// TagsImplied marks OnlyTags/ExcludeTags as the command's own defaults
+	// (build, push, publish) rather than flags the user typed. A filter the
+	// user typed that selects nothing is an error; a command default that
+	// selects nothing just means there is nothing for that command to do.
+	TagsImplied bool
+	NoDeps      bool // Disable wave-based deployment ordering
+	FailFast    bool // Stop every service at the first failure
+	NoWarm      bool // Skip the build.warm phase
 }

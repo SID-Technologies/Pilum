@@ -19,6 +19,7 @@ func PushCmd() *cobra.Command {
 			// Default to "push" tag if no tags specified
 			if len(opts.OnlyTags) == 0 {
 				opts.OnlyTags = []string{"push"}
+				opts.TagsImplied = true
 			}
 
 			return runPipeline("push", args, opts, "No services found to push")

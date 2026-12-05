@@ -1,9 +1,11 @@
 package orchestrator
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/sid-technologies/pilum/ingredients/build"
+	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/output"
 	"github.com/sid-technologies/pilum/lib/recipe"
 	"github.com/sid-technologies/pilum/lib/recipevars"
@@ -28,6 +30,84 @@ func (p *Pipeline) shouldSkipStep(step *recipe.Step) bool {
 	}
 
 	return false
+}
+
+// CheckTagFilters fails when --only-tags/--exclude-tags leave no step to run
+// for any service. Those used to print "0/0 services completed successfully"
+// and exit 0, so a typo in a tag made a CI deploy green while nothing shipped.
+// Some services ending up with no steps is fine (--only-tags execute in a
+// mixed monorepo); none at all is not.
+//
+// When the filters are the command's own defaults (TagsImplied: `pilum build`
+// on services with nothing to build), that is not a mistake: it reports
+// nothingToRun and no error.
+func (p *Pipeline) CheckTagFilters() (nothingToRun bool, err error) {
+	if len(p.options.OnlyTags) == 0 && len(p.options.ExcludeTags) == 0 {
+		return false, nil
+	}
+
+	maxSteps := p.findMaxSteps()
+	if maxSteps == 0 || p.countRunnable(p.services, p.serviceSteps) > 0 {
+		return false, nil
+	}
+
+	msg := p.noStepsSelectedMessage(maxSteps)
+	if p.options.TagsImplied {
+		output.Info("Nothing to run: this command's default %s", msg)
+		return true, nil
+	}
+
+	return false, errors.New("%s", msg)
+}
+
+// noStepsSelectedMessage explains why the tag filters selected no step: the
+// filters as given, and the tags the selected services' recipes do have, so a
+// typo is obvious.
+func (p *Pipeline) noStepsSelectedMessage(maxSteps int) string {
+	var filters []string
+	if len(p.options.OnlyTags) > 0 {
+		filters = append(filters, "--only-tags "+strings.Join(p.options.OnlyTags, ","))
+	}
+	if len(p.options.ExcludeTags) > 0 {
+		filters = append(filters, "--exclude-tags "+strings.Join(p.options.ExcludeTags, ","))
+	}
+
+	verb := "matches no step"
+	if len(filters) > 1 {
+		verb = "leave no step to run"
+	}
+
+	tags := p.recipeTags(maxSteps)
+	if len(tags) == 0 {
+		return fmt.Sprintf("%s %s; the recipes' steps have no tags", strings.Join(filters, " "), verb)
+	}
+
+	return fmt.Sprintf("%s %s; the recipes' tags are %s", strings.Join(filters, " "), verb, strings.Join(tags, ", "))
+}
+
+// recipeTags lists the tags on the selected services' steps (up to maxSteps),
+// lowercased, in the order they first appear.
+func (p *Pipeline) recipeTags(maxSteps int) []string {
+	seen := make(map[string]bool)
+	var tags []string
+	for _, svc := range p.services {
+		rec, exists := p.getRecipeForService(svc)
+		if !exists {
+			continue
+		}
+		for i := 0; i < len(rec.Steps) && i < maxSteps; i++ {
+			for _, tag := range rec.Steps[i].Tags {
+				lower := strings.ToLower(tag)
+				if seen[lower] {
+					continue
+				}
+				seen[lower] = true
+				tags = append(tags, lower)
+			}
+		}
+	}
+
+	return tags
 }
 
 // stepHasAnyTag checks if a step has any of the specified tags.
