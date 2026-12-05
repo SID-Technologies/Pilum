@@ -59,7 +59,8 @@ var readOnlyFields = []string{
 
 // Deploy registers the service's next task definition and starts a
 // deployment of it. A rerun after a failure picks up where it stopped: a
-// revision that already matches is reused rather than registered again.
+// revision that already matches, the one the service runs or the family's
+// newest, is reused rather than registered again.
 func Deploy(req Request, run Runner) (Result, error) {
 	if req.Cluster == "" || req.Service == "" || req.Image == "" {
 		return Result{}, errors.New("cluster, service and image are required")
@@ -85,6 +86,17 @@ func Deploy(req Request, run Runner) (Result, error) {
 	}
 
 	if changed {
+		// A rerun after a register that succeeded and an update that didn't:
+		// the service still runs the old revision, but the family's newest
+		// one is already what this deploy would register.
+		latest := latestMatching(req.Target, svc.TaskDefinition, input, run)
+		if latest != "" {
+			result.TaskDefinition = latest
+			changed = false
+		}
+	}
+
+	if changed {
 		registered, runErr := run(aws.RegisterTaskDefinitionCommand(req.Target, input))
 		if runErr != nil {
 			return Result{}, errors.Wrap(runErr, "registering the next revision of %s", Family(svc.TaskDefinition))
@@ -104,6 +116,67 @@ func Deploy(req Request, run Runner) (Result, error) {
 		return Result{}, errors.Wrap(err, "updating service %s", req.Service)
 	}
 	return result, nil
+}
+
+// latestMatching returns the family's newest active revision when it's
+// newer than current and the same definition as input, or "". A revision
+// marked failed isn't reused: rollback skips those, and the tag would stay
+// on it after a rollout that works. Failing to look is not an error: Deploy
+// then registers, as it did before this check existed.
+func latestMatching(target aws.Target, current, input string, run Runner) string {
+	family, _, _ := strings.Cut(Family(current), ":")
+	arns, err := Revisions(target, family, run)
+	if err != nil || len(arns) == 0 {
+		return ""
+	}
+	latest := arns[0]
+	if latest == current || RevisionNumber(latest) <= RevisionNumber(current) {
+		return ""
+	}
+	described, err := run(aws.DescribeTaskDefinitionCommand(target, latest))
+	if err != nil {
+		return ""
+	}
+	rev, err := ParseRevision(described)
+	if err != nil || rev.Failed {
+		return ""
+	}
+	same, err := sameDefinition(described, input)
+	if err != nil || !same {
+		return ""
+	}
+	return latest
+}
+
+// sameDefinition reports whether describe-task-definition output is the
+// definition that register-task-definition input would register, compared
+// the way NextDefinition compares: fields ECS fills in on registering and
+// tags (which sit beside the definition) are left out, and environment
+// and secrets are compared regardless of order. The image is part of the
+// definition, so a revision of another image or tag never matches.
+func sameDefinition(describedJSON, input string) (bool, error) {
+	var described struct {
+		TaskDefinition map[string]any `json:"taskDefinition"`
+	}
+	err := json.Unmarshal([]byte(describedJSON), &described)
+	if err != nil {
+		return false, errors.Wrap(err, "invalid task definition JSON")
+	}
+	if described.TaskDefinition == nil {
+		return false, errors.New("describe-task-definition returned no task definition")
+	}
+	var next map[string]any
+	err = json.Unmarshal([]byte(input), &next)
+	if err != nil {
+		return false, errors.Wrap(err, "invalid task definition input")
+	}
+
+	existing := described.TaskDefinition
+	for _, field := range readOnlyFields {
+		delete(existing, field)
+	}
+	delete(next, "tags")
+	return reflect.DeepEqual(normalize(existing), normalize(next)), nil
 }
 
 // NextDefinition turns describe-task-definition output into the input for

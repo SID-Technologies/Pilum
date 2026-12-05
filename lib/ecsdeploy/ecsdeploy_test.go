@@ -21,6 +21,7 @@ const (
 
 	tdV41 = "arn:aws:ecs:us-east-1:123456789012:task-definition/api:41"
 	tdV42 = "arn:aws:ecs:us-east-1:123456789012:task-definition/api:42"
+	tdV43 = "arn:aws:ecs:us-east-1:123456789012:task-definition/api:43"
 )
 
 // Trimmed from `aws ecs describe-task-definition --include TAGS`.
@@ -242,6 +243,7 @@ func TestDeployRegistersAndUpdates(t *testing.T) {
 	fake := &fakeAWS{responses: map[string][]string{
 		"describe-services":                 {serviceFixture(deployment("PRIMARY", tdV41, 2, "COMPLETED"))},
 		"describe-task-definition " + tdV41: {taskDefinitionFixture(tdV41, v1Image)},
+		"list-task-definitions":             {`{"taskDefinitionArns": ["` + tdV41 + `"]}`},
 		"register-task-definition":          {`{"taskDefinition": {"taskDefinitionArn": "` + tdV42 + `"}}`},
 		"update-service":                    {`{"service": {}}`},
 	}}
@@ -277,6 +279,90 @@ func TestDeployReusesMatchingRevision(t *testing.T) {
 	require.Equal(t, tdV41, result.TaskDefinition)
 	require.Empty(t, fake.called("register-task-definition"))
 	require.Len(t, fake.called("update-service"), 1)
+}
+
+func TestDeployReusesRevisionRegisteredByAFailedAttempt(t *testing.T) {
+	t.Parallel()
+
+	// The last attempt registered api:42 and then UpdateService failed
+	// (throttled): the service still runs api:41, and api:42 is what this
+	// deploy would register again.
+	fake := &fakeAWS{responses: map[string][]string{
+		"describe-services":                 {serviceFixture(deployment("PRIMARY", tdV41, 2, "COMPLETED"))},
+		"describe-task-definition " + tdV41: {taskDefinitionFixture(tdV41, v1Image)},
+		"list-task-definitions":             {`{"taskDefinitionArns": ["` + tdV42 + `", "` + tdV41 + `"]}`},
+		"describe-task-definition " + tdV42: {taskDefinitionFixture(tdV42, v2Image)},
+		"update-service":                    {`{"service": {}}`},
+	}}
+
+	result, err := ecsdeploy.Deploy(request(), fake.run)
+	require.NoError(t, err)
+	require.Equal(t, ecsdeploy.Result{Previous: tdV41, TaskDefinition: tdV42, Registered: false}, result)
+	require.Empty(t, fake.called("register-task-definition"))
+	update := fake.called("update-service")
+	require.Len(t, update, 1)
+	require.Contains(t, strings.Join(update[0], " "), "--task-definition "+tdV42)
+}
+
+func TestDeployRegistersWhenLatestRevisionDiffers(t *testing.T) {
+	t.Parallel()
+
+	v3Image := registry + "/api:v3"
+	failed := strings.Replace(taskDefinitionFixture(tdV42, v2Image), `"tags": [`, `"tags": [{"key": "pilum:rollout", "value": "failed"},`, 1)
+	cases := map[string]struct {
+		latest string
+		req    func() ecsdeploy.Request
+	}{
+		"another image": {
+			latest: taskDefinitionFixture(tdV42, v2Image),
+			req:    func() ecsdeploy.Request { r := request(); r.Image = v3Image; return r },
+		},
+		"other settings": {
+			latest: taskDefinitionFixture(tdV42, v2Image),
+			req:    func() ecsdeploy.Request { r := request(); r.CPU = "512"; return r },
+		},
+		"marked failed": {
+			latest: failed,
+			req:    request,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fake := &fakeAWS{responses: map[string][]string{
+				"describe-services":                 {serviceFixture(deployment("PRIMARY", tdV41, 2, "COMPLETED"))},
+				"describe-task-definition " + tdV41: {taskDefinitionFixture(tdV41, v1Image)},
+				"list-task-definitions":             {`{"taskDefinitionArns": ["` + tdV42 + `", "` + tdV41 + `"]}`},
+				"describe-task-definition " + tdV42: {tc.latest},
+				"register-task-definition":          {`{"taskDefinition": {"taskDefinitionArn": "` + tdV43 + `"}}`},
+				"update-service":                    {`{"service": {}}`},
+			}}
+
+			result, err := ecsdeploy.Deploy(tc.req(), fake.run)
+			require.NoError(t, err)
+			require.Equal(t, ecsdeploy.Result{Previous: tdV41, TaskDefinition: tdV43, Registered: true}, result)
+			require.Len(t, fake.called("register-task-definition"), 1)
+		})
+	}
+}
+
+func TestDeployRegistersWhenListingFails(t *testing.T) {
+	t.Parallel()
+
+	// No list-task-definitions answer (as with an IAM policy that doesn't
+	// allow it): Deploy registers, as it did before the check.
+	fake := &fakeAWS{responses: map[string][]string{
+		"describe-services":                 {serviceFixture(deployment("PRIMARY", tdV41, 2, "COMPLETED"))},
+		"describe-task-definition " + tdV41: {taskDefinitionFixture(tdV41, v1Image)},
+		"register-task-definition":          {`{"taskDefinition": {"taskDefinitionArn": "` + tdV42 + `"}}`},
+		"update-service":                    {`{"service": {}}`},
+	}}
+
+	result, err := ecsdeploy.Deploy(request(), fake.run)
+	require.NoError(t, err)
+	require.True(t, result.Registered)
+	require.Equal(t, tdV42, result.TaskDefinition)
 }
 
 func TestDeployRefusesWhatItCannotDeploy(t *testing.T) {

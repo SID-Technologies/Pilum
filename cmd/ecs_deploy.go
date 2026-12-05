@@ -37,9 +37,13 @@ func ECSDeployCmd() *cobra.Command {
 			if err != nil {
 				return errors.Wrap(err, "deploying to ECS")
 			}
-			if result.Registered {
+			switch {
+			case result.Registered:
 				output.Success("Registered %s (was %s)", ecsdeploy.Family(result.TaskDefinition), ecsdeploy.Family(result.Previous))
-			} else {
+			case result.TaskDefinition != result.Previous:
+				output.Info("%s, registered by an earlier attempt, already has this image and config; deploying it (was %s)",
+					ecsdeploy.Family(result.TaskDefinition), ecsdeploy.Family(result.Previous))
+			default:
 				output.Info("%s already runs this image and config; deploying it as is", ecsdeploy.Family(result.TaskDefinition))
 			}
 			return nil
