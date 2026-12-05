@@ -108,7 +108,7 @@ func runStatus(args []string) (any, error) {
 				nil,
 				timeout,
 				debug,
-				0,
+				queryRetries,
 			)
 
 			jsonOutput, captureErr := workers.CaptureWorker(taskInfo)

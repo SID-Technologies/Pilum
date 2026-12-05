@@ -287,12 +287,12 @@ func stepTimeout(step *recipe.Step, opts types.PipelineOptions) int {
 	return max(step.Timeout, opts.Timeout)
 }
 
-// stepRetries picks a step's retry count: the step's retries, then --retries
-// when it was given, then the step's default_retries, then the --retries
-// default.
+// stepRetries picks a step's retry count: the step's retries (an explicit 0
+// included), then --retries when it was given, then the step's
+// default_retries, then the --retries default (0).
 func stepRetries(step *recipe.Step, opts types.PipelineOptions) int {
-	if step.Retries > 0 {
-		return step.Retries
+	if step.Retries != nil {
+		return *step.Retries
 	}
 	if step.DefaultRetries > 0 && !opts.RetriesSet {
 		return step.DefaultRetries

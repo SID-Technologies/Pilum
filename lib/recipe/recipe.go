@@ -41,7 +41,10 @@ type Step struct {
 	BuildFlags    map[string]any    `yaml:"build_flags,omitempty"`
 	Timeout       int               `yaml:"timeout,omitempty"`
 	Debug         bool              `yaml:"debug,omitempty"`
-	Retries       int               `yaml:"retries,omitempty"`
+	// Retries, when set (0 included), is the step's retry count and beats
+	// both --retries and default_retries. Use retries: 0 on steps that must
+	// not run twice, such as a rollout wait or a job execution.
+	Retries *int `yaml:"retries,omitempty"`
 	// DefaultRetries applies when neither the step's retries nor --retries
 	// is set.
 	DefaultRetries int      `yaml:"default_retries,omitempty"`

@@ -411,7 +411,7 @@ func TestStepDefaults(t *testing.T) {
 	require.Nil(t, step.BuildFlags)
 	require.Equal(t, 0, step.Timeout)
 	require.False(t, step.Debug)
-	require.Equal(t, 0, step.Retries)
+	require.Nil(t, step.Retries)
 	require.Nil(t, step.Tags)
 }
 
@@ -426,7 +426,7 @@ func TestStepWithValues(t *testing.T) {
 		BuildFlags:    map[string]any{"flag": true},
 		Timeout:       300,
 		Debug:         true,
-		Retries:       3,
+		Retries:       new(3),
 		Tags:          []string{"deploy", "prod"},
 	}
 
@@ -437,7 +437,7 @@ func TestStepWithValues(t *testing.T) {
 	require.Equal(t, map[string]any{"flag": true}, step.BuildFlags)
 	require.Equal(t, 300, step.Timeout)
 	require.True(t, step.Debug)
-	require.Equal(t, 3, step.Retries)
+	require.Equal(t, 3, *step.Retries)
 	require.Equal(t, []string{"deploy", "prod"}, step.Tags)
 }
 

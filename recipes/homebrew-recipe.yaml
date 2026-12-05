@@ -61,5 +61,7 @@ steps:
   - name: push to tap
     execution_mode: root
     timeout: 60
+    # Safe to repeat: each attempt clones the tap afresh.
+    default_retries: 2
     tags:
       - deploy

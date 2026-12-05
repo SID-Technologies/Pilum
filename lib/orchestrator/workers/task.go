@@ -34,8 +34,8 @@ func NewTaskInfo(
 	if timeout == 0 {
 		timeout = 300
 	}
-	if retries == 0 {
-		retries = 3
+	if retries < 0 {
+		retries = 0
 	}
 
 	return &TaskInfo{

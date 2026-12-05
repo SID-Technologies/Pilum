@@ -273,6 +273,7 @@ steps:
   - name: custom-command
     command: echo hello
     execution_mode: root
+    retries: 0
     tags:
       - deploy
 `
@@ -288,13 +289,16 @@ steps:
 	require.Equal(t, "build", step1.Name)
 	require.Equal(t, "service_dir", step1.ExecutionMode)
 	require.Equal(t, 300, step1.Timeout)
-	require.Equal(t, 2, step1.Retries)
+	require.NotNil(t, step1.Retries)
+	require.Equal(t, 2, *step1.Retries)
 	require.Equal(t, "on", step1.EnvVars["GO111MODULE"])
 	require.Equal(t, "0", step1.EnvVars["CGO_ENABLED"])
 
 	step2 := recipes[0].Recipe.Steps[1]
 	require.Equal(t, "custom-command", step2.Name)
 	require.Equal(t, "echo hello", step2.Command)
+	require.NotNil(t, step2.Retries, "retries: 0 must load as set, not as missing")
+	require.Equal(t, 0, *step2.Retries)
 }
 
 func TestLoadRecipesFromDirectorySortedByFilename(t *testing.T) {
@@ -388,6 +392,38 @@ func TestLoadEmbeddedRecipes(t *testing.T) {
 // TestEmbeddedDockerBuildsGetFifteenMinutes guards the docker build timeout.
 // A cold build on a CI runner can pass five minutes (one timed out at 300s on
 // GitHub Actions), and a timed-out build fails the whole deploy.
+// Waits and job runs must not repeat: a retry restarts a wait that already
+// timed out, re-waits on a rollout that already failed, or runs a job (a
+// migration, say) a second time. --retries must not reach them either.
+func TestEmbeddedStepsThatMustNotRetry(t *testing.T) {
+	t.Parallel()
+
+	recipes, err := recipelib.LoadEmbeddedRecipes()
+	require.NoError(t, err)
+
+	mustNotRetry := map[string]string{
+		"aws-ecs":           "wait for ecs deployment",
+		"gcp-cloud-run-job": "execute job",
+		"gcp-mig-container": "wait for stable",
+	}
+	found := 0
+	for _, info := range recipes {
+		stepName, ok := mustNotRetry[info.Recipe.Name]
+		if !ok {
+			continue
+		}
+		for _, step := range info.Recipe.Steps {
+			if step.Name != stepName {
+				continue
+			}
+			found++
+			require.NotNil(t, step.Retries, "recipe %s: %s must pin retries", info.Recipe.Name, stepName)
+			require.Equal(t, 0, *step.Retries, "recipe %s: %s", info.Recipe.Name, stepName)
+		}
+	}
+	require.Equal(t, len(mustNotRetry), found)
+}
+
 func TestEmbeddedDockerBuildsGetFifteenMinutes(t *testing.T) {
 	t.Parallel()
 
