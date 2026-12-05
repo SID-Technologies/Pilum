@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/exitcodes"
 	"github.com/sid-technologies/pilum/lib/output"
 	"github.com/sid-technologies/pilum/lib/telemetry"
@@ -81,7 +82,7 @@ func init() {
 	rootCmd.SilenceErrors = true
 	rootCmd.SilenceUsage = true
 	rootCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
-		return fmt.Errorf("%w\nRun '%s --help' for usage", err, cmd.CommandPath())
+		return errors.Wrap(err, "run '%s --help' for usage", cmd.CommandPath())
 	})
 	rootCmd.Version = version
 	rootCmd.SetVersionTemplate("pilum {{ .Version }}\n")

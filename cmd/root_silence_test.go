@@ -25,7 +25,7 @@ func TestRootPrintsNoUsageOnError(t *testing.T) {
 
 	err := rootCmd.Execute()
 	require.ErrorContains(t, err, "unknown flag: --no-such-flag")
-	require.ErrorContains(t, err, "Run 'pilum list --help' for usage")
+	require.ErrorContains(t, err, "run 'pilum list --help' for usage")
 	require.NotContains(t, out.String(), "Usage:")
 	require.NotContains(t, out.String(), "Error:")
 }
