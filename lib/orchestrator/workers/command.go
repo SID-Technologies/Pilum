@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sid-technologies/pilum/lib/errclass"
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/output"
 )
@@ -64,7 +65,10 @@ func CommandWorker(taskInfo *TaskInfo) (bool, error) {
 
 	var lastError string
 	var lastOutput string
+	// notRetrying explains why retries were skipped, when they were.
+	var notRetrying string
 
+attempts:
 	for attempt := 0; attempt <= taskInfo.Retries; attempt++ {
 		var cmd *exec.Cmd
 		var workingDir string
@@ -201,6 +205,17 @@ func CommandWorker(taskInfo *TaskInfo) (bool, error) {
 			output.Debugf("Command failed for %s", taskInfo.ServiceName)
 			output.Debugf("Error output: %s", lastError)
 
+			// Expired credentials and missing permissions fail the same way
+			// every time, and each retry repeats the refused call.
+			class := errclass.NonRetryable(lastError + "\n" + lastOutput)
+			if class != errclass.None {
+				if attempt < taskInfo.Retries {
+					notRetrying = notRetryingReason(class)
+					output.Debugf("%s for %s", notRetrying, taskInfo.ServiceName)
+				}
+				break attempts
+			}
+
 			// Retry if not the last attempt
 			if attempt < taskInfo.Retries {
 				retryDelay := ExponentialBackoffWithJitter(attempt, 1.0, 60.0)
@@ -210,16 +225,30 @@ func CommandWorker(taskInfo *TaskInfo) (bool, error) {
 		}
 	}
 
-	// All retries exhausted — return the error with captured output
+	// All retries exhausted, or skipped — return the error with captured output
+	failed := "command failed for " + taskInfo.ServiceName
+	if notRetrying != "" {
+		failed += " (" + notRetrying + ")"
+	}
+
 	if lastError != "" {
-		return false, errors.New("command failed for %s:\n%s", taskInfo.ServiceName, lastError)
+		return false, errors.New("%s:\n%s", failed, lastError)
 	}
 
 	if lastOutput != "" {
-		return false, errors.New("command failed for %s:\n%s", taskInfo.ServiceName, lastOutput)
+		return false, errors.New("%s:\n%s", failed, lastOutput)
 	}
 
-	return false, errors.New("command failed for %s", taskInfo.ServiceName)
+	return false, errors.New("%s", failed)
+}
+
+// notRetryingReason is the line a failed step's error carries when its
+// retries were skipped because they couldn't succeed.
+func notRetryingReason(class errclass.Class) string {
+	if class == errclass.Permission {
+		return "not retrying: permission denied"
+	}
+	return "not retrying: credentials expired or invalid"
 }
 
 // streamOutput reads from a pipe and prints lines with service name prefix.

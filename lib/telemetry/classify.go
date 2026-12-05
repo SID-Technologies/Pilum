@@ -1,6 +1,10 @@
 package telemetry
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/sid-technologies/pilum/lib/errclass"
+)
 
 // errorClasses map words in a step's error to a category, checked in order.
 // The error text is read here on the user's machine and never leaves it;
@@ -38,6 +42,12 @@ var errorClasses = []struct {
 func Classify(err error) string {
 	if err == nil {
 		return "unknown"
+	}
+	// The cloud CLIs' own credential and permission codes, which also stop
+	// retries, come first; the words below catch the rest.
+	class := errclass.NonRetryable(err.Error())
+	if class != errclass.None {
+		return string(class)
 	}
 	text := strings.ToLower(err.Error())
 	for _, c := range errorClasses {

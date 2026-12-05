@@ -3,12 +3,87 @@ package workers_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sid-technologies/pilum/lib/orchestrator/workers"
 
 	"github.com/stretchr/testify/require"
 )
+
+// attemptsCommand appends a line to a counter file on each run, prints msg
+// to stderr and fails.
+func attemptsCommand(counter, msg string) string {
+	return "echo run >> '" + counter + "' && echo '" + msg + "' >&2 && exit 1"
+}
+
+func countRuns(t *testing.T, counter string) int {
+	t.Helper()
+	data, err := os.ReadFile(counter)
+	require.NoError(t, err)
+	return strings.Count(string(data), "run\n")
+}
+
+// An expired token or a missing permission fails the same way every time,
+// so the step runs once however many retries it has.
+func TestCommandWorkerDoesNotRetryAuthErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		msg    string
+		reason string
+	}{
+		{"aws expired token", "An error occurred (ExpiredTokenException): The security token included in the request is expired", "not retrying: credentials expired or invalid"},
+		{"aws access denied", "An error occurred (AccessDeniedException) when calling the UpdateFunctionCode operation", "not retrying: permission denied"},
+		{"gcp unauthenticated", "ERROR: (gcloud.run.deploy) 401 UNAUTHENTICATED", "not retrying: credentials expired or invalid"},
+		{"gcp permission denied", "ERROR: (gcloud.run.deploy) PERMISSION_DENIED: denied", "not retrying: permission denied"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			counter := filepath.Join(t.TempDir(), "runs")
+			taskInfo := workers.NewTaskInfo(attemptsCommand(counter, tc.msg), "", "svc", "root", nil, nil, 10, false, 3)
+
+			success, err := workers.CommandWorker(taskInfo)
+
+			require.False(t, success)
+			require.ErrorContains(t, err, "command failed for svc ("+tc.reason+")")
+			require.ErrorContains(t, err, tc.msg)
+			require.Equal(t, 1, countRuns(t, counter))
+		})
+	}
+}
+
+// With no retries to skip, the error doesn't claim any were skipped.
+func TestCommandWorkerAuthErrorWithoutRetries(t *testing.T) {
+	t.Parallel()
+
+	counter := filepath.Join(t.TempDir(), "runs")
+	taskInfo := workers.NewTaskInfo(attemptsCommand(counter, "AccessDenied"), "", "svc", "root", nil, nil, 10, false, 0)
+
+	_, err := workers.CommandWorker(taskInfo)
+
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "not retrying")
+	require.Equal(t, 1, countRuns(t, counter))
+}
+
+// Throttling can pass on a retry, so it is still retried.
+func TestCommandWorkerRetriesThrottling(t *testing.T) {
+	t.Parallel()
+
+	counter := filepath.Join(t.TempDir(), "runs")
+	msg := "An error occurred (ThrottlingException) when calling the UpdateFunctionCode operation: Rate exceeded"
+	taskInfo := workers.NewTaskInfo(attemptsCommand(counter, msg), "", "svc", "root", nil, nil, 10, false, 1)
+
+	_, err := workers.CommandWorker(taskInfo)
+
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "not retrying")
+	require.Equal(t, 2, countRuns(t, counter))
+}
 
 func TestCommandWorkerStringCommand(t *testing.T) {
 	t.Parallel()
