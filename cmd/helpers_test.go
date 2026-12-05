@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sid-technologies/pilum/lib/errors"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/webhook"
 
@@ -343,4 +344,16 @@ func TestLoadRecipesMergesPilumYmlAndFlagFolders(t *testing.T) {
 	require.True(t, names["fly"], "from .pilum.yml")
 	require.True(t, names["render"], "from --recipe-path")
 	require.True(t, names["gcp-cloud-run"], "built-in recipes stay")
+}
+
+func TestHistoryError(t *testing.T) {
+	t.Parallel()
+
+	err := errors.New("command failed for api:\n\x1b[31m✗ deploying: missing\x1b[0m\n\n  \n")
+	require.Equal(t, "command failed for api:\n✗ deploying: missing", historyError(err))
+
+	long := errors.New("%s", strings.Repeat("x", maxHistoryError+50))
+	got := historyError(long)
+	require.Equal(t, maxHistoryError+1, len([]rune(got)))
+	require.True(t, strings.HasSuffix(got, "…"))
 }

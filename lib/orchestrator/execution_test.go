@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/recipe"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/sysinfo"
@@ -497,4 +498,19 @@ func TestStepRetries(t *testing.T) {
 			require.Equal(t, tt.want, stepRetries(&tt.step, tt.opts))
 		})
 	}
+}
+
+func TestStepFailedError(t *testing.T) {
+	t.Parallel()
+
+	require.NoError(t, stepFailedError(nil))
+
+	err := stepFailedError([]types.TaskResult{
+		{ServiceName: "web", Error: errors.New("command failed for web:\nboom\nline two")},
+		{ServiceName: "api", Error: errors.New("skipped: dependency db failed")},
+		{ServiceName: "db"},
+	})
+	require.EqualError(t, err, "step failed for: api, db, web\n"+
+		"  api: skipped: dependency db failed\n"+
+		"  web: command failed for web:\n    boom\n    line two")
 }

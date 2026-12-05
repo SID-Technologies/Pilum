@@ -43,8 +43,9 @@ func planLambda(plan *Plan, svc serviceinfo.ServiceInfo, to string, run Runner) 
 		return errors.Wrap(err, "%s", svc.DisplayName())
 	}
 
-	plan.From = cfg.Alias + " → " + current
-	plan.To = cfg.Alias + " → " + strconv.Itoa(version.Number)
+	// "live: 13". Callers print From → To, so no arrow here.
+	plan.From = cfg.Alias + ": " + current
+	plan.To = cfg.Alias + ": " + strconv.Itoa(version.Number)
 	if version.Tag() != "" {
 		plan.To += " (" + version.Tag() + ")"
 	}
