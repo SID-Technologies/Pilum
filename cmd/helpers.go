@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -400,13 +401,38 @@ func recordHistory(cmdName, tag string, pipeline *orchestrator.Pipeline, duratio
 			Duration: r.Duration.Round(time.Millisecond).String(),
 		}
 		if r.Error != nil {
-			sr.Error = r.Error.Error()
+			sr.Error = historyError(r.Error)
 		}
 		services[i] = sr
 	}
 
 	entry := history.NewEntry(cmdName, tag, allSuccess, duration, services)
 	_ = history.Record(root, entry)
+}
+
+// maxHistoryError caps a history entry's error. A step's error carries the
+// failed command's output, which can run to pages.
+const maxHistoryError = 1000
+
+// historyError is err as stored in history: plain text, no terminal escape
+// codes, blank lines dropped, at most maxHistoryError runes.
+func historyError(err error) string {
+	// Terminal escape sequences: colors, cursor moves.
+	ansiEscape := regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+	text := ansiEscape.ReplaceAllString(err.Error(), "")
+	var lines []string
+	for line := range strings.Lines(text) {
+		line = strings.TrimRight(line, " \t\r\n")
+		if strings.TrimSpace(line) != "" {
+			lines = append(lines, line)
+		}
+	}
+	text = strings.Join(lines, "\n")
+	runes := []rune(text)
+	if len(runes) > maxHistoryError {
+		text = string(runes[:maxHistoryError]) + "…"
+	}
+	return text
 }
 
 // withJSON wraps a command function that returns structured data.

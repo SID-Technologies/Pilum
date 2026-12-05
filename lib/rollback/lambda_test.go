@@ -37,8 +37,8 @@ func TestPlanLambda(t *testing.T) {
 	plan, err := NewPlan(lambdaRollbackService(), "", fakeRunner(lambdaResponses("13")))
 	require.NoError(t, err)
 	require.Equal(t, KindLambda, plan.Kind)
-	require.Equal(t, "live → 13", plan.From)
-	require.Equal(t, "live → 12 (v1.2.0)", plan.To)
+	require.Equal(t, "live: 13", plan.From)
+	require.Equal(t, "live: 12 (v1.2.0)", plan.To)
 	require.Equal(t, "aws lambda update-alias --function-name fn --name live --function-version 12 --output json --region us-east-1",
 		strings.Join(plan.Command, " "))
 	require.Empty(t, plan.Wait)
@@ -46,15 +46,15 @@ func TestPlanLambda(t *testing.T) {
 	// Stepping back again reaches versions Pilum didn't publish too.
 	plan, err = NewPlan(lambdaRollbackService(), "", fakeRunner(lambdaResponses("12")))
 	require.NoError(t, err)
-	require.Equal(t, "live → 11", plan.To)
+	require.Equal(t, "live: 11", plan.To)
 }
 
 func TestPlanLambdaTo(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct{ to, want, err string }{
-		{to: "10", want: "live → 10 (v1.0.0)"},
-		{to: "v1.0.0", want: "live → 10 (v1.0.0)"},
+		{to: "10", want: "live: 10 (v1.0.0)"},
+		{to: "v1.0.0", want: "live: 10 (v1.0.0)"},
 		{to: "13", err: "version 13 (13) is already live"},
 		{to: "v1.3.0", err: "version 13 (v1.3.0) is already live"},
 		{to: "9", err: "no published version 9"},

@@ -2,9 +2,7 @@ package orchestrator
 
 import (
 	"fmt"
-	"strings"
 
-	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/output"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/types"
@@ -67,6 +65,9 @@ func (p *Pipeline) executeStepWithWaves(tasks []stepTask) error {
 	}
 
 	failedServices := make(map[string]bool)
+	p.resultsMu.Lock()
+	firstResult := len(p.results)
+	p.resultsMu.Unlock()
 
 	for waveIdx, wave := range waves {
 		p.output.PrintWaveHeader(waveIdx+1, len(waves))
@@ -122,16 +123,17 @@ func (p *Pipeline) executeStepWithWaves(tasks []stepTask) error {
 		}
 	}
 
-	// Build aggregate error
-	var failedNames []string
-	for name := range failedServices {
-		failedNames = append(failedNames, name)
+	// Build aggregate error from this step's failed and skipped results.
+	p.resultsMu.Lock()
+	var failed []types.TaskResult
+	for _, r := range p.results[firstResult:] {
+		if !r.Success {
+			failed = append(failed, r)
+		}
 	}
-	if len(failedNames) > 0 {
-		return errors.New("step failed for: %s", strings.Join(failedNames, ", "))
-	}
+	p.resultsMu.Unlock()
 
-	return nil
+	return stepFailedError(failed)
 }
 
 // dryRunWithWaves shows dry-run output grouped by waves.

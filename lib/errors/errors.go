@@ -7,18 +7,18 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/sid-technologies/pilum/lib/output"
-
 	pkgerrors "github.com/pkg/errors"
 )
 
 // New returns an error that formats as the given text and
-// contains the structured (slog) attributes.
+// contains the structured (slog) attributes. It prints nothing: an error
+// is printed once, by whoever finally handles it (cmd.Execute for a
+// command's error), so an error that a caller handles or ignores never
+// reaches the user.
 //
 //nolint:wrapcheck,inamedparam // This function does custom wrapping and errors.
 func New(msg string, attrs ...any) error {
 	formatted := fmt.Sprintf(msg, attrs...)
-	output.Error("%s", formatted)
 	return structured{
 		err:   pkgerrors.New(formatted),
 		attrs: attrs,

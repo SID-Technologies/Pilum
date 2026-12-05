@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,22 +62,45 @@ func (p *Pipeline) executeTasksParallel(tasks []stepTask) error {
 	close(resultChan)
 
 	// Collect results
-	var failed []string
+	var failed []types.TaskResult
 	for result := range resultChan {
 		p.resultsMu.Lock()
 		p.results = append(p.results, result)
 		p.resultsMu.Unlock()
 
 		if !result.Success {
-			failed = append(failed, result.ServiceName)
+			failed = append(failed, result)
 		}
 	}
 
-	if len(failed) > 0 {
-		return errors.New("step failed for: %s", strings.Join(failed, ", "))
-	}
+	return stepFailedError(failed)
+}
 
-	return nil
+// stepFailedError is the step's error when any service failed, or nil: the
+// failed services in name order, then each one's full error. The spinner
+// line cuts an error to one row, so this is where the whole cause shows.
+func stepFailedError(failed []types.TaskResult) error {
+	if len(failed) == 0 {
+		return nil
+	}
+	sorted := slices.Clone(failed)
+	slices.SortFunc(sorted, func(a, b types.TaskResult) int {
+		return strings.Compare(a.ServiceName, b.ServiceName)
+	})
+
+	names := make([]string, len(sorted))
+	var details strings.Builder
+	for i, r := range sorted {
+		names[i] = r.ServiceName
+		if r.Error == nil {
+			continue
+		}
+		details.WriteString("\n  ")
+		details.WriteString(r.ServiceName)
+		details.WriteString(": ")
+		details.WriteString(strings.ReplaceAll(strings.TrimSpace(r.Error.Error()), "\n", "\n    "))
+	}
+	return errors.New("step failed for: %s%s", strings.Join(names, ", "), details.String())
 }
 
 const (

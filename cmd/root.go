@@ -75,6 +75,14 @@ func Execute() {
 // nolint: gochecknoinits // Standard Cobra pattern for initializing commands
 func init() {
 	cobra.OnInitialize(initConfig, initOutputMode)
+	// Execute prints a command's error, once. Cobra would print it again,
+	// followed by the usage of the failed command (for a step failure, a
+	// hidden step command's flags the user never typed).
+	rootCmd.SilenceErrors = true
+	rootCmd.SilenceUsage = true
+	rootCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		return fmt.Errorf("%w\nRun '%s --help' for usage", err, cmd.CommandPath())
+	})
 	rootCmd.Version = version
 	rootCmd.SetVersionTemplate("pilum {{ .Version }}\n")
 	defaultHelpFunc := rootCmd.HelpFunc()
