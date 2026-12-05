@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -127,6 +126,8 @@ func renderCloudLogEntry(e cloudLogEntry) string {
 		parts = appendNonEmpty(parts, renderJSONPayload(e.JSONPayload))
 	case e.ProtoPayload != nil:
 		parts = appendNonEmpty(parts, renderProtoPayload(e.ProtoPayload))
+	default:
+		// No payload: the timestamp and severity are all there is.
 	}
 
 	return strings.Join(parts, " ")
@@ -228,7 +229,7 @@ func renderJSONPayload(payload map[string]any) string {
 		}
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	for _, key := range keys {
 		parts = append(parts, key+"="+fieldValue(payload[key]))
