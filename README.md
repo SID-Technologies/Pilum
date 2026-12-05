@@ -508,7 +508,7 @@ Scalar values are replaced, maps are deep-merged, arrays are replaced entirely.
 
 ## Dependency Ordering
 
-Services can declare dependencies. Deploy steps execute in waves - dependencies deploy first:
+Services can declare dependencies. A service deploys only after everything it depends on has finished deploying, in every region:
 
 ```yaml
 # db/pilum.yaml
@@ -523,11 +523,19 @@ depends_on:
 ```
 
 ```
-Wave 1: db-migration  ✓ (3.2s)
-Wave 2: api           ✓ (2.9s)
+─── Deploy wave 1/2: db-migration ───
+─── Deploy wave 2/2: api ───
 ```
 
-Build steps always run in flat parallel (no wave ordering). Use `--no-deps` to disable.
+A run has two phases:
+
+- **Build** (every step before a recipe's first `deploy` or `execute` step): runs step by step across all services. A build step waits for the same step of what the service depends on, so a package can build against another's output.
+- **Deploy** (the rest of each recipe): runs in dependency waves. Each wave runs its services' whole deploy phase (deploy, route traffic, wait) before the next wave starts.
+
+When a service fails, only that service and the services that depend on it stop; the dependents are reported as skipped, and unrelated services finish. `always_run` steps still run for failed and skipped services. The summary counts what succeeded, failed and was skipped, and the run exits non-zero if anything failed or was skipped.
+
+- `--fail-fast` stops every service at the first failure.
+- `--no-deps` ignores `depends_on`.
 
 ## Warming Build Caches
 

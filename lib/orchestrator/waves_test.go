@@ -12,97 +12,6 @@ import (
 
 // --- Wave-based deployment ordering tests ---
 
-func TestStepRequiresWaves_DeployTag(t *testing.T) {
-	t.Parallel()
-
-	pipeline := NewPipeline(nil, nil, types.PipelineOptions{})
-	tasks := []stepTask{
-		{
-			service: serviceinfo.ServiceInfo{Name: "db", DependsOn: nil},
-			step:    &recipe.Step{Name: "deploy", Tags: []string{"deploy"}},
-		},
-		{
-			service: serviceinfo.ServiceInfo{Name: "api", DependsOn: []string{"db"}},
-			step:    &recipe.Step{Name: "deploy", Tags: []string{"deploy"}},
-		},
-	}
-
-	require.True(t, pipeline.stepRequiresWaves(tasks))
-}
-
-func TestStepRequiresWaves_ExecuteTag(t *testing.T) {
-	t.Parallel()
-
-	pipeline := NewPipeline(nil, nil, types.PipelineOptions{})
-	tasks := []stepTask{
-		{
-			service: serviceinfo.ServiceInfo{Name: "db", DependsOn: nil},
-			step:    &recipe.Step{Name: "execute job", Tags: []string{"execute"}},
-		},
-		{
-			service: serviceinfo.ServiceInfo{Name: "api", DependsOn: []string{"db"}},
-			step:    &recipe.Step{Name: "execute job", Tags: []string{"execute"}},
-		},
-	}
-
-	require.True(t, pipeline.stepRequiresWaves(tasks))
-}
-
-func TestStepRequiresWaves_BuildTag(t *testing.T) {
-	t.Parallel()
-
-	pipeline := NewPipeline(nil, nil, types.PipelineOptions{})
-	tasks := []stepTask{
-		{
-			service: serviceinfo.ServiceInfo{Name: "db", DependsOn: nil},
-			step:    &recipe.Step{Name: "build", Tags: []string{"build"}},
-		},
-		{
-			service: serviceinfo.ServiceInfo{Name: "api", DependsOn: []string{"db"}},
-			step:    &recipe.Step{Name: "build", Tags: []string{"build"}},
-		},
-	}
-
-	// Build steps should use waves when services have deps (e.g. npm workspace packages)
-	require.True(t, pipeline.stepRequiresWaves(tasks))
-}
-
-func TestStepRequiresWaves_NoDepsFlag(t *testing.T) {
-	t.Parallel()
-
-	pipeline := NewPipeline(nil, nil, types.PipelineOptions{NoDeps: true})
-	tasks := []stepTask{
-		{
-			service: serviceinfo.ServiceInfo{Name: "db", DependsOn: nil},
-			step:    &recipe.Step{Name: "deploy", Tags: []string{"deploy"}},
-		},
-		{
-			service: serviceinfo.ServiceInfo{Name: "api", DependsOn: []string{"db"}},
-			step:    &recipe.Step{Name: "deploy", Tags: []string{"deploy"}},
-		},
-	}
-
-	require.False(t, pipeline.stepRequiresWaves(tasks))
-}
-
-func TestStepRequiresWaves_NoDependencies(t *testing.T) {
-	t.Parallel()
-
-	pipeline := NewPipeline(nil, nil, types.PipelineOptions{})
-	tasks := []stepTask{
-		{
-			service: serviceinfo.ServiceInfo{Name: "svc1"},
-			step:    &recipe.Step{Name: "deploy", Tags: []string{"deploy"}},
-		},
-		{
-			service: serviceinfo.ServiceInfo{Name: "svc2"},
-			step:    &recipe.Step{Name: "deploy", Tags: []string{"deploy"}},
-		},
-	}
-
-	require.False(t, pipeline.stepRequiresWaves(tasks))
-}
-
 func TestWaveExecution_LinearChain(t *testing.T) {
 	t.Parallel()
 
@@ -596,7 +505,7 @@ func TestWaveExecution_TransitiveFailure(t *testing.T) {
 	cResult := findResult(pipeline.results, "c")
 	require.NotNil(t, cResult)
 	require.False(t, cResult.Success)
-	require.Contains(t, cResult.Error.Error(), "dependency b failed")
+	require.Contains(t, cResult.Error.Error(), "dependency b was skipped")
 }
 
 // findResult finds a result by service name prefix in the results slice.

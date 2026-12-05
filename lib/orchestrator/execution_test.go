@@ -365,12 +365,12 @@ func TestPipelineExecuteTasksParallel(t *testing.T) {
 
 	// Create tasks
 	tasks := []stepTask{
-		{service: services[0], recipe: recipes[0].Recipe, step: &recipes[0].Recipe.Steps[0]},
-		{service: services[1], recipe: recipes[0].Recipe, step: &recipes[0].Recipe.Steps[0]},
+		{service: services[0], step: &recipes[0].Recipe.Steps[0]},
+		{service: services[1], step: &recipes[0].Recipe.Steps[0]},
 	}
 
-	err := pipeline.executeTasksParallel(tasks)
-	require.NoError(t, err)
+	failed := pipeline.executeTasksParallel(tasks)
+	require.Empty(t, failed)
 }
 
 func TestPipelineExecuteTasksParallelWithFailure(t *testing.T) {
@@ -400,9 +400,8 @@ func TestPipelineExecuteTasksParallelWithFailure(t *testing.T) {
 		{service: services[0], step: step},
 	}
 
-	err := pipeline.executeTasksParallel(tasks)
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "step failed for")
+	failed := pipeline.executeTasksParallel(tasks)
+	require.Len(t, failed, 1)
 }
 
 func TestPipelineExecuteTaskWithBuildFlags(t *testing.T) {
@@ -500,17 +499,17 @@ func TestStepRetries(t *testing.T) {
 	}
 }
 
-func TestStepFailedError(t *testing.T) {
+func TestFailedError(t *testing.T) {
 	t.Parallel()
 
-	require.NoError(t, stepFailedError(nil))
+	require.NoError(t, failedError(nil))
 
-	err := stepFailedError([]types.TaskResult{
+	err := failedError([]types.TaskResult{
 		{ServiceName: "web", Error: errors.New("command failed for web:\nboom\nline two")},
 		{ServiceName: "api", Error: errors.New("skipped: dependency db failed")},
 		{ServiceName: "db"},
 	})
-	require.EqualError(t, err, "step failed for: api, db, web\n"+
+	require.EqualError(t, err, "failed: api, db, web\n"+
 		"  api: skipped: dependency db failed\n"+
 		"  web: command failed for web:\n    boom\n    line two")
 }

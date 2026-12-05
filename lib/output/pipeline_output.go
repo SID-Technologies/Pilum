@@ -3,6 +3,7 @@ package output
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -248,6 +249,7 @@ type JSONResult struct {
 	TotalTime    string         `json:"total_time"`
 	SuccessCount int            `json:"success_count"`
 	FailedCount  int            `json:"failed_count"`
+	SkippedCount int            `json:"skipped_count"`
 	Results      []JSONTaskInfo `json:"results"`
 	// Dependencies excluded from the run — present so automation can detect a
 	// partial deploy instead of reading success_count and assuming a full one.
@@ -259,6 +261,7 @@ type JSONTaskInfo struct {
 	Service  string `json:"service"`
 	Step     string `json:"step"`
 	Success  bool   `json:"success"`
+	Skipped  bool   `json:"skipped,omitempty"`
 	Duration string `json:"duration"`
 	Error    string `json:"error,omitempty"`
 }
@@ -268,30 +271,47 @@ func (o *PipelineOutput) PrintComplete(results []types.TaskResult) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	// Track unique services and their final status (failed if any step failed)
-	serviceStatus := make(map[string]bool) // true = all steps succeeded
+	// Each service's outcome: failed if any step failed, else skipped if it
+	// didn't run its remaining steps (a dependency failed, --fail-fast),
+	// else succeeded.
+	const (
+		statusOK = iota
+		statusSkipped
+		statusFailed
+	)
+	serviceStatus := make(map[string]int)
 	var totalDuration time.Duration
 
 	for _, r := range results {
 		totalDuration += r.Duration
-		if !r.Success {
-			serviceStatus[r.ServiceName] = false
-		} else if _, exists := serviceStatus[r.ServiceName]; !exists {
-			serviceStatus[r.ServiceName] = true
+		status := statusOK
+		switch {
+		case r.Skipped:
+			status = statusSkipped
+		case !r.Success:
+			status = statusFailed
+		default:
 		}
+		serviceStatus[r.ServiceName] = max(serviceStatus[r.ServiceName], status)
 	}
 
 	successCount := 0
-	failedCount := 0
-	var failedServices []string
-	for name, ok := range serviceStatus {
-		if ok {
-			successCount++
-		} else {
-			failedCount++
+	var failedServices, skippedServices []string
+	for name, status := range serviceStatus {
+		switch status {
+		case statusFailed:
 			failedServices = append(failedServices, name)
+		case statusSkipped:
+			skippedServices = append(skippedServices, name)
+		default:
+			successCount++
 		}
 	}
+	slices.Sort(failedServices)
+	slices.Sort(skippedServices)
+	failedCount := len(failedServices)
+	skippedCount := len(skippedServices)
+	totalCount := successCount + failedCount + skippedCount
 
 	// JSON mode: output structured JSON
 	if IsJSON() {
@@ -305,15 +325,17 @@ func (o *PipelineOutput) PrintComplete(results []types.TaskResult) {
 				Service:  r.ServiceName,
 				Step:     r.StepName,
 				Success:  r.Success,
+				Skipped:  r.Skipped,
 				Duration: FormatDuration(r.Duration),
 				Error:    errStr,
 			}
 		}
 		jsonOutput := JSONResult{
-			Success:      failedCount == 0,
+			Success:      failedCount == 0 && skippedCount == 0,
 			TotalTime:    FormatDuration(totalDuration),
 			SuccessCount: successCount,
 			FailedCount:  failedCount,
+			SkippedCount: skippedCount,
 			Results:      jsonResults,
 			UnbuiltDeps:  o.unbuiltDeps,
 		}
@@ -329,12 +351,19 @@ func (o *PipelineOutput) PrintComplete(results []types.TaskResult) {
 				len(o.unbuiltDeps), plural(len(o.unbuiltDeps), "y", "ies"), o.unbuiltDepList())
 		}
 
-		if failedCount == 0 {
+		switch {
+		case failedCount == 0 && skippedCount == 0:
 			Printf("OK: %d/%d services completed in %s\n",
-				successCount, successCount+failedCount, FormatDuration(totalDuration))
-		} else {
-			Printf("FAILED: %d/%d services failed (%s)\n",
-				failedCount, successCount+failedCount, strings.Join(failedServices, ", "))
+				successCount, totalCount, FormatDuration(totalDuration))
+		case failedCount == 0:
+			Printf("INCOMPLETE: %d/%d services skipped (%s)\n",
+				skippedCount, totalCount, strings.Join(skippedServices, ", "))
+		default:
+			Printf("FAILED: %d/%d services failed (%s)", failedCount, totalCount, strings.Join(failedServices, ", "))
+			if skippedCount > 0 {
+				Printf(", %d skipped (%s)", skippedCount, strings.Join(skippedServices, ", "))
+			}
+			Println()
 		}
 		return
 	}
@@ -343,15 +372,24 @@ func (o *PipelineOutput) PrintComplete(results []types.TaskResult) {
 	Println()
 	Printf("%s%s Complete %s%s\n", colorPrimary, rule(3), rule(40), colorReset)
 
-	if failedCount == 0 {
+	if failedCount == 0 && skippedCount == 0 {
 		Printf("  %s%s%s %d/%d services completed successfully\n",
 			colorSuccess, symbolSuccess, colorReset,
-			successCount, successCount+failedCount)
+			successCount, totalCount)
 	} else {
-		Printf("  %s%s%s %d/%d services completed, %d failed\n",
-			colorError, symbolFailure, colorReset,
-			successCount, successCount+failedCount, failedCount)
-		Printf("     Failed: %s\n", strings.Join(failedServices, ", "))
+		symbol, color := symbolFailure, colorError
+		if failedCount == 0 {
+			symbol, color = symbolWarning, colorWarning
+		}
+		Printf("  %s%s%s %d/%d services completed, %d failed, %d skipped\n",
+			color, symbol, colorReset,
+			successCount, totalCount, failedCount, skippedCount)
+		if failedCount > 0 {
+			Printf("     Failed:  %s\n", strings.Join(failedServices, ", "))
+		}
+		if skippedCount > 0 {
+			Printf("     Skipped: %s\n", strings.Join(skippedServices, ", "))
+		}
 	}
 
 	if len(o.unbuiltDeps) > 0 {

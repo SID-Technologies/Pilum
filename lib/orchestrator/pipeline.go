@@ -123,9 +123,6 @@ func (p *Pipeline) Run() error {
 		return nil
 	}
 
-	// Count how many steps will actually run (after tag filtering)
-	runnableSteps := p.countRunnableSteps(maxSteps)
-
 	// Pre-calculate image names for all services. Keyed by DisplayName(), not
 	// Name: multi-region instances of the same service share Name but must
 	// resolve to different region-scoped image names (GCP embeds the region
@@ -147,31 +144,10 @@ func (p *Pipeline) Run() error {
 	// the same dependencies.
 	p.warm(maxSteps)
 
-	// Execute step by step, tracking display number for runnable steps only.
-	//
-	// Failure handling: once any step fails, we still attempt every remaining
-	// step that's marked always_run (defer/finally semantics). Other remaining
-	// steps are skipped. The first error is preserved and returned at the end,
-	// so the pipeline's exit code reflects the real failure — always_run steps
-	// are best-effort cleanup, not error recovery.
-	displayStep := 0
-	var firstErr error
-	for stepIdx := 0; stepIdx < maxSteps; stepIdx++ {
-		// If a previous step failed, only run steps that are marked always_run
-		// across ALL recipes that include this step index. Skipping cleanly
-		// keeps the spinner output honest about what actually ran.
-		if firstErr != nil && !p.stepHasAlwaysRun(stepIdx) {
-			continue
-		}
-
-		err := p.executeStep(stepIdx, runnableSteps, &displayStep)
-		if err != nil && firstErr == nil {
-			firstErr = err
-		}
-	}
-	if firstErr != nil {
-		return firstErr
-	}
+	// Build, then deploy in dependency waves (see phases.go). A failure
+	// stops that service and its dependents; the summary still prints, and
+	// the run's error names what failed and what was skipped.
+	runErr := p.runPhases()
 
 	// Dry-run JSON: emit collected entries instead of the normal summary
 	if p.options.DryRun && output.IsJSON() {
@@ -183,7 +159,7 @@ func (p *Pipeline) Run() error {
 	}
 
 	p.output.PrintComplete(p.results)
-	return nil
+	return runErr
 }
 
 // validateServices validates all services before execution.

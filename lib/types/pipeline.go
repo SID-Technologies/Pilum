@@ -8,8 +8,11 @@ type TaskResult struct {
 	ServiceName string
 	StepName    string
 	Success     bool
-	Duration    time.Duration
-	Error       error
+	// Skipped is a service that didn't run its remaining steps because a
+	// dependency failed or --fail-fast stopped the run. Success is false.
+	Skipped  bool
+	Duration time.Duration
+	Error    error
 }
 
 // DryRunEntry represents a single dry-run step for JSON output.
@@ -36,5 +39,6 @@ type PipelineOptions struct {
 	ExcludeTags  []string // Exclude steps with these tags (e.g., "deploy")
 	OnlyTags     []string // Only run steps with these tags (e.g., "deploy")
 	NoDeps       bool     // Disable wave-based deployment ordering
+	FailFast     bool     // Stop every service at the first failure
 	NoWarm       bool     // Skip the build.warm phase
 }

@@ -31,7 +31,7 @@
 - [x] `--no-color` - Plain output (also `NO_COLOR`); automatic when output isn't a terminal
 - [x] Environment variable substitution in recipes (`${VAR}`)
 - [x] Better error messages with suggestions ("did you mean X?")
-- [x] **Wave-based deployment ordering** - Deploy/execute steps respect `depends_on`, build/push remain flat parallel
+- [x] **Wave-based deployment ordering** - A service's deploy phase starts after its dependencies' whole deploy phase (every region); a failure stops only that service and its dependents (`--fail-fast` stops everything)
 - [x] **npm recipe** - Build and publish npm packages to any registry
 - [x] **GCP Cloud Run Jobs** - Recipe + handlers for batch/migration workloads
 - [x] **Cloudflare Pages recipe** - Build and deploy static sites via wrangler

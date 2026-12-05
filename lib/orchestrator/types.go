@@ -8,6 +8,6 @@ import (
 // stepTask represents a task for a specific service at a specific step.
 type stepTask struct {
 	service serviceinfo.ServiceInfo
-	recipe  recipe.Recipe
-	step    *recipe.Step
+
+	step *recipe.Step
 }
