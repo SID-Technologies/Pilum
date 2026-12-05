@@ -160,12 +160,12 @@ func planJob(plan *Plan, svc serviceinfo.ServiceInfo, to string, run Runner) err
 		}
 		target = PreviousImage(executions, current)
 		if target == "" {
-			return errors.New("%s: no execution ran an image other than the current one; pass --to <tag>", svc.DisplayName())
+			return nothingToDo("%s: no execution ran an image other than the current one; pass --to <tag>", svc.DisplayName())
 		}
 	}
 
 	if target == current {
-		return errors.New("%s is already on %s", svc.DisplayName(), current)
+		return nothingToDo("%s is already on %s", svc.DisplayName(), current)
 	}
 
 	plan.From = current
@@ -271,7 +271,7 @@ func ParseTemplates(listJSON, region, imageKey string) ([]Revision, error) {
 func SelectTemplate(templates []Revision, current, to string) (Revision, error) {
 	if to != "" {
 		if to == current {
-			return Revision{}, errors.New("instance group already runs template %s", to)
+			return Revision{}, nothingToDo("instance group already runs template %s", to)
 		}
 		for _, t := range templates {
 			if t.Name == to {
@@ -300,7 +300,7 @@ func SelectTemplate(templates []Revision, current, to string) (Revision, error) 
 		}
 	}
 	if best.Name == "" {
-		return Revision{}, errors.New("no template older than %s to roll back to", current)
+		return Revision{}, nothingToDo("no template older than %s to roll back to", current)
 	}
 	return best, nil
 }
@@ -420,7 +420,7 @@ func ParseRevisions(listJSON string) ([]Revision, error) {
 func SelectRevision(revisions []Revision, serving, to string) (Revision, error) {
 	if to != "" {
 		if to == serving {
-			return Revision{}, errors.New("revision %s is already serving", to)
+			return Revision{}, nothingToDo("revision %s is already serving", to)
 		}
 		for _, r := range revisions {
 			if r.Name != to {
@@ -453,7 +453,7 @@ func SelectRevision(revisions []Revision, serving, to string) (Revision, error) 
 		}
 	}
 	if best.Name == "" {
-		return Revision{}, errors.New("no earlier healthy revision than %s to roll back to", serving)
+		return Revision{}, nothingToDo("no earlier healthy revision than %s to roll back to", serving)
 	}
 	return best, nil
 }

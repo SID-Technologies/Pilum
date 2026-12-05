@@ -130,12 +130,14 @@ func TestSelectRevision(t *testing.T) {
 		t.Parallel()
 		_, err := SelectRevision(revisions, "api-00001-aaa", "")
 		require.ErrorContains(t, err, "no earlier healthy revision")
+		require.ErrorIs(t, err, ErrNothingToDo)
 	})
 
 	t.Run("serving revision missing from list", func(t *testing.T) {
 		t.Parallel()
 		_, err := SelectRevision(revisions, "api-00009-zzz", "")
 		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrNothingToDo)
 	})
 
 	t.Run("explicit target", func(t *testing.T) {
@@ -149,10 +151,13 @@ func TestSelectRevision(t *testing.T) {
 		t.Parallel()
 		_, err := SelectRevision(revisions, "api-00003-ccc", "api-00003-ccc")
 		require.ErrorContains(t, err, "already serving")
+		require.ErrorIs(t, err, ErrNothingToDo)
 		_, err = SelectRevision(revisions, "api-00003-ccc", "api-00002-bbb")
 		require.ErrorContains(t, err, "never became ready")
+		require.NotErrorIs(t, err, ErrNothingToDo)
 		_, err = SelectRevision(revisions, "api-00003-ccc", "nope")
 		require.ErrorContains(t, err, "not found")
+		require.NotErrorIs(t, err, ErrNothingToDo)
 	})
 }
 
@@ -231,6 +236,32 @@ func TestNewPlanJob(t *testing.T) {
 
 	_, err = NewPlan(svc, "v3", run)
 	require.ErrorContains(t, err, "already on")
+	require.ErrorIs(t, err, ErrNothingToDo)
+}
+
+// A region still on its first revision has nothing to roll back. NewPlan
+// wraps the reason with the instance name, and it must stay ErrNothingToDo
+// so the command skips that region instead of failing.
+func TestNewPlanNothingToDoSurvivesWrapping(t *testing.T) {
+	t.Parallel()
+
+	svc := serviceinfo.ServiceInfo{
+		Name: "web", Provider: "gcp", Type: "gcp-cloud-run-from-image",
+		Region: "europe-west1", IsMultiRegion: true,
+	}
+	run := fakeRunner(map[string]string{
+		"services describe": strings.Replace(serviceFixture, "api-00003-ccc", "api-00001-aaa", 1),
+		"revisions list":    revisionsFixture,
+	})
+
+	_, err := NewPlan(svc, "", run)
+	require.ErrorIs(t, err, ErrNothingToDo)
+	require.EqualError(t, err, "web (europe-west1): no earlier healthy revision than api-00001-aaa to roll back to")
+
+	// A query that fails is a real failure, not a skip.
+	_, err = NewPlan(svc, "", fakeRunner(nil))
+	require.Error(t, err)
+	require.NotErrorIs(t, err, ErrNothingToDo)
 }
 
 func TestNewPlanUnsupported(t *testing.T) {
@@ -314,9 +345,11 @@ func TestSelectTemplate(t *testing.T) {
 
 	_, err = SelectTemplate(templates, "egress-proxy-tpl", "")
 	require.ErrorContains(t, err, "no template older")
+	require.ErrorIs(t, err, ErrNothingToDo)
 
 	_, err = SelectTemplate(templates, "hand-made", "")
 	require.ErrorContains(t, err, "not in the mig.template_base family")
+	require.NotErrorIs(t, err, ErrNothingToDo)
 
 	got, err = SelectTemplate(templates, "egress-proxy-tpl-v2", "egress-proxy-tpl")
 	require.NoError(t, err)
@@ -324,6 +357,7 @@ func TestSelectTemplate(t *testing.T) {
 
 	_, err = SelectTemplate(templates, "egress-proxy-tpl-v2", "egress-proxy-tpl-v2")
 	require.ErrorContains(t, err, "already runs")
+	require.ErrorIs(t, err, ErrNothingToDo)
 
 	_, err = SelectTemplate(templates, "egress-proxy-tpl-v2", "egress-proxy-tpl-v7")
 	require.ErrorContains(t, err, "not found")

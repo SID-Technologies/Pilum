@@ -62,14 +62,14 @@ func selectLambdaVersion(versions []lambdadeploy.Version, current int, to string
 				return v, nil
 			}
 		}
-		return lambdadeploy.Version{}, errors.New("no published version before %d to roll back to", current)
+		return lambdadeploy.Version{}, nothingToDo("no published version before %d to roll back to", current)
 	}
 
 	number, err := strconv.Atoi(to)
 	for _, v := range versions {
 		if (err == nil && v.Number == number) || (err != nil && v.Tag() == to) {
 			if v.Number == current {
-				return lambdadeploy.Version{}, errors.New("version %d (%s) is already live", v.Number, to)
+				return lambdadeploy.Version{}, nothingToDo("version %d (%s) is already live", v.Number, to)
 			}
 			return v, nil
 		}

@@ -226,6 +226,7 @@ pilum rollback api --dry-run          # Show what would change
 pilum rollback api                    # Asks for confirmation
 pilum rollback api --to api-00041-xyz # A specific revision
 pilum rollback api --yes              # No prompt (required in CI)
+pilum rollback web --region europe-west1 --to web-00041-xyz  # One region of a multi-region service
 ```
 
 - **Cloud Run services** move 100% of traffic to the previous healthy revision. Nothing is rebuilt, and that revision's full config comes back with it. Running rollback again steps back one more revision.
@@ -233,6 +234,7 @@ pilum rollback api --yes              # No prompt (required in CI)
 - **Managed instance groups** (`gcp-mig-container`) roll back onto the newest `<template_base>` template older than the current one (or `--to <tag|template>`), with the same surge settings as a deploy, and wait until the group is stable.
 - **ECS services** (`aws-ecs`) point the service back at the newest task definition revision before the current one, and wait for the rollout. That revision's whole config comes back with it. Revisions whose rollout failed are skipped: when a deploy fails or the circuit breaker rolls it back, Pilum tags the revision `pilum:rollout=failed` (it needs `ecs:TagResource`). `--to` takes a revision number (`41`), `family:revision`, an ARN, or an image tag.
 - **Lambda functions** (`aws-lambda`, `aws-lambda-image`) move the alias (`live`) back to the previous published version. Instant, nothing rebuilt. `--to` takes a version number or the tag it was deployed with.
+- **Multi-region services** roll back each region on its own. A region with nothing to roll back (no earlier version, or already on the target) is listed as skipped and the other regions still roll back; skipping alone exits 0. A region that fails makes the command exit non-zero once the others have run. The last line counts them: `Rollback: 1 rolled back, 1 skipped, 0 failed`. Revision names are per region, so `--to` with a multi-region service needs `--region`.
 - The previous version is read from the cloud provider, not from local history, so it works from any machine, including CI.
 - The next `pilum deploy` sends traffic to the new revision again: Cloud Run recipes end with a `route traffic to latest` step. This also resets any traffic split set up by hand.
 

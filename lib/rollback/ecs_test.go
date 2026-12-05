@@ -1,6 +1,7 @@
 package rollback
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -70,9 +71,10 @@ func TestPlanECSTo(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		to   string
-		want string
-		err  string
+		to      string
+		want    string
+		err     string
+		nothing bool // the error is ErrNothingToDo, not a failure
 	}{
 		{to: "40", want: "api:40"},
 		{to: "api:40", want: "api:40"},
@@ -80,8 +82,8 @@ func TestPlanECSTo(t *testing.T) {
 		{to: "v1", want: "api:40"},
 		// Asked for by name, a failed revision is allowed.
 		{to: "42", want: "api:42"},
-		{to: "43", err: "api:43 is already deployed"},
-		{to: "v4", err: "v4 (api:43) is already deployed"},
+		{to: "43", err: "api:43 is already deployed", nothing: true},
+		{to: "v4", err: "v4 (api:43) is already deployed", nothing: true},
 		{to: "39", err: "no active revision api:39"},
 		{to: "v9", err: `runs a "v9" image`},
 	}
@@ -89,6 +91,7 @@ func TestPlanECSTo(t *testing.T) {
 		plan, err := NewPlan(ecsRollbackService(), tt.to, fakeRunner(ecsResponses()))
 		if tt.err != "" {
 			require.ErrorContains(t, err, tt.err, tt.to)
+			require.Equal(t, tt.nothing, errors.Is(err, ErrNothingToDo), tt.to)
 			continue
 		}
 		require.NoError(t, err, tt.to)
@@ -104,6 +107,7 @@ func TestPlanECSNothingEarlier(t *testing.T) {
 	_, err := NewPlan(ecsRollbackService(), "", fakeRunner(responses))
 	require.ErrorContains(t, err, "no earlier revision of api than api:43 to roll back to "+
 		"(failed rollouts, revisions that never ran and copies of the running one are skipped)")
+	require.ErrorIs(t, err, ErrNothingToDo)
 }
 
 func ecsTaggedRevisionJSON(rev int, image, tag string) string {

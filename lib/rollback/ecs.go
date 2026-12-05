@@ -93,7 +93,7 @@ func selectECSRevision(arns []string, family string, running ecsdeploy.Revision,
 			return rev, nil
 		}
 	}
-	return ecsdeploy.Revision{}, errors.New("no earlier revision of %s than %s:%d to roll back to "+
+	return ecsdeploy.Revision{}, nothingToDo("no earlier revision of %s than %s:%d to roll back to "+
 		"(failed rollouts, revisions that never ran and copies of the running one are skipped)",
 		family, family, current)
 }
@@ -118,7 +118,7 @@ func explicitECSRevision(arns []string, family string, current int, to string,
 
 	if number != 0 {
 		if number == current {
-			return ecsdeploy.Revision{}, errors.New("%s:%d is already deployed", family, number)
+			return ecsdeploy.Revision{}, nothingToDo("%s:%d is already deployed", family, number)
 		}
 		for _, arn := range arns {
 			if ecsdeploy.RevisionNumber(arn) == number {
@@ -138,7 +138,7 @@ func explicitECSRevision(arns []string, family string, current int, to string,
 				continue
 			}
 			if rev.Number == current {
-				return ecsdeploy.Revision{}, errors.New("%s (%s:%d) is already deployed", to, family, current)
+				return ecsdeploy.Revision{}, nothingToDo("%s (%s:%d) is already deployed", to, family, current)
 			}
 			return rev, nil
 		}

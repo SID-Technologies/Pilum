@@ -1,6 +1,7 @@
 package rollback
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -52,11 +53,14 @@ func TestPlanLambda(t *testing.T) {
 func TestPlanLambdaTo(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct{ to, want, err string }{
+	tests := []struct {
+		to, want, err string
+		nothing       bool // the error is ErrNothingToDo, not a failure
+	}{
 		{to: "10", want: "live: 10 (v1.0.0)"},
 		{to: "v1.0.0", want: "live: 10 (v1.0.0)"},
-		{to: "13", err: "version 13 (13) is already live"},
-		{to: "v1.3.0", err: "version 13 (v1.3.0) is already live"},
+		{to: "13", err: "version 13 (13) is already live", nothing: true},
+		{to: "v1.3.0", err: "version 13 (v1.3.0) is already live", nothing: true},
 		{to: "9", err: "no published version 9"},
 		{to: "v9", err: `no version was deployed with tag "v9"`},
 	}
@@ -64,6 +68,7 @@ func TestPlanLambdaTo(t *testing.T) {
 		plan, err := NewPlan(lambdaRollbackService(), tt.to, fakeRunner(lambdaResponses("13")))
 		if tt.err != "" {
 			require.ErrorContains(t, err, tt.err, tt.to)
+			require.Equal(t, tt.nothing, errors.Is(err, ErrNothingToDo), tt.to)
 			continue
 		}
 		require.NoError(t, err, tt.to)
@@ -76,9 +81,11 @@ func TestPlanLambdaErrors(t *testing.T) {
 
 	_, err := NewPlan(lambdaRollbackService(), "", fakeRunner(lambdaResponses("10")))
 	require.ErrorContains(t, err, "no published version before 10")
+	require.ErrorIs(t, err, ErrNothingToDo)
 
 	_, err = NewPlan(lambdaRollbackService(), "", fakeRunner(lambdaResponses("$LATEST")))
 	require.ErrorContains(t, err, "points at $LATEST, not a published version")
+	require.NotErrorIs(t, err, ErrNothingToDo)
 
 	split := map[string]string{
 		"list-aliases": `{"Aliases": [{"Name": "live", "FunctionVersion": "13", "RoutingConfig": {"AdditionalVersionWeights": {"12": 0.1}}}]}`,
