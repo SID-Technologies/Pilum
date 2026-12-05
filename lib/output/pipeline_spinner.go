@@ -163,7 +163,7 @@ func (sm *SpinnerManager) CompleteWithNote(serviceName string, duration time.Dur
 // JSON mode stdout carries only the JSON document, so nothing is printed.
 // The full error is fine here: nothing is redrawn over it. Callers hold sm.mu.
 func (sm *SpinnerManager) printStatic(s *serviceSpinner) {
-	if !sm.static || IsJSON() {
+	if !sm.static || IsJSON() || (IsQuiet() && s.success) {
 		return
 	}
 	write(os.Stdout, staticLine(s))

@@ -114,6 +114,10 @@ func TestPlanRollbacksFailureDoesNotBlockOtherRegions(t *testing.T) {
 
 	err := rollbackFailure(plans.failed)
 	require.ErrorContains(t, err, "rollback failed for: web (europe-west1)")
+	// The cause is in the error, printed once, with the name once.
+	require.ErrorContains(t, err, "\n  web (europe-west1)")
+	require.ErrorContains(t, err, "PERMISSION_DENIED in europe-west1")
+	require.NotContains(t, err.Error(), "web (europe-west1): web (europe-west1)")
 	require.Equal(t, exitcodes.Deploy, exitcodes.CodeFrom(err))
 }
 

@@ -64,9 +64,9 @@ func Success(msg string, args ...any) {
 }
 
 // Info prints a formatted info message.
-// Suppressed in JSON mode.
+// Suppressed in JSON and quiet modes.
 func Info(msg string, args ...any) {
-	if IsJSON() {
+	if IsJSON() || IsQuiet() {
 		return
 	}
 	formatted := fmt.Sprintf(msg, args...)

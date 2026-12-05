@@ -331,17 +331,24 @@ func executeRollbacks(plans []rollback.Plan, timeout int, debug bool) []rollback
 
 // rollbackFailure is the command's error: nil unless an instance failed.
 // Skipped instances alone are not a failure.
+// Each failed instance is listed with its cause, printed once by the caller.
 func rollbackFailure(results []rollbackResult) error {
 	var failed []string
+	var details strings.Builder
 	for _, r := range results {
-		if r.Status == statusFailed {
-			failed = append(failed, r.Service)
+		if r.Status != statusFailed {
+			continue
+		}
+		failed = append(failed, r.Service)
+		if r.Error != "" {
+			details.WriteString("\n  ")
+			details.WriteString(strings.ReplaceAll(withServiceName(r.Service, strings.TrimSpace(r.Error)), "\n", "\n    "))
 		}
 	}
 	if len(failed) == 0 {
 		return nil
 	}
-	return exitcodes.WithCode(exitcodes.Deploy, errors.New("rollback failed for: %s", strings.Join(failed, ", ")))
+	return exitcodes.WithCode(exitcodes.Deploy, errors.New("rollback failed for: %s%s", strings.Join(failed, ", "), details.String()))
 }
 
 func printRollbackPlan(plans rollbackPlans) {
@@ -364,9 +371,6 @@ func printRollbackPlan(plans rollbackPlans) {
 			output.Dimmed("  %s", s.Reason)
 		}
 		output.Println()
-	}
-	for _, f := range plans.failed {
-		output.Error("%s", f.Error)
 	}
 }
 

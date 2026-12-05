@@ -210,3 +210,33 @@ func TestBuildStepsKeepDependencyOrder(t *testing.T) {
 	p := NewPipeline(services, recipes, runOpts())
 	require.NoError(t, p.Run())
 }
+
+// A depends_on cycle fails before anything runs, dry runs included; --no-deps
+// ignores depends_on and runs.
+func TestDependencyCycleFailsUpFront(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	services := []serviceinfo.ServiceInfo{
+		{Name: "a", Provider: "test", DependsOn: []string{"b"}},
+		{Name: "b", Provider: "test", DependsOn: []string{"a"}},
+	}
+	recipes := []recipe.Info{recipeFor("test", shStep("deploy", "touch "+dir+"/${name}", "deploy"))}
+
+	p := NewPipeline(services, recipes, runOpts())
+	require.ErrorContains(t, p.CheckDependencies(), "break the cycle")
+	require.ErrorContains(t, p.Run(), "circular dependency")
+	require.False(t, touched(t, dir+"/a"))
+	require.Empty(t, p.Results())
+
+	dry := runOpts()
+	dry.DryRun = true
+	require.ErrorContains(t, NewPipeline(services, recipes, dry).Run(), "circular dependency")
+
+	noDeps := runOpts()
+	noDeps.NoDeps = true
+	p = NewPipeline(services, recipes, noDeps)
+	require.NoError(t, p.CheckDependencies())
+	require.NoError(t, p.Run())
+	require.True(t, touched(t, dir+"/a"))
+}

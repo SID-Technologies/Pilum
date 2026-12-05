@@ -30,6 +30,9 @@ type Pipeline struct {
 	registry      *registry.CommandRegistry
 	dryRunResults []types.DryRunEntry
 
+	// depErr is why depends_on couldn't be ordered (a cycle), or nil.
+	depErr error
+
 	// dockerResources is what the docker daemon reports (the VM on Docker
 	// Desktop). Zero when no step needs docker or on dry runs.
 	dockerResources sysinfo.DockerResources
@@ -67,14 +70,10 @@ func NewPipeline(services []serviceinfo.ServiceInfo, recipes []recipe.Info, opts
 	registry.RegisterDefaultHandlers(cmdRegistry)
 
 	// Sort services by dependencies (topological order)
-	sortedServices, err := serviceinfo.SortByDependencies(services)
-	if err != nil {
-		// Only real graph defects (cycles) reach here now. Order is unusable,
-		// so say so plainly rather than filing it under "warning" next to a
-		// success summary.
-		output.Error("Dependency order could not be resolved: %v", err)
-		output.Error("Deploying in declaration order — dependent services may run before what they depend on.")
-
+	// Only a cycle fails here; CheckDependencies reports it before anything
+	// runs.
+	sortedServices, depErr := serviceinfo.SortByDependencies(services)
+	if depErr != nil {
 		sortedServices = services
 	} else if hasDependencies(services) {
 		output.Debugf("Services sorted by dependencies")
@@ -87,6 +86,7 @@ func NewPipeline(services []serviceinfo.ServiceInfo, recipes []recipe.Info, opts
 		options:    opts,
 		output:     output.NewPipelineOutput(),
 		registry:   cmdRegistry,
+		depErr:     depErr,
 	}
 
 	p.recordUnbuiltDependencies(services)
@@ -113,6 +113,9 @@ func (p *Pipeline) Run() error {
 
 	// Validate all services before execution
 	if err := p.validateServices(); err != nil {
+		return err
+	}
+	if err := p.CheckDependencies(); err != nil {
 		return err
 	}
 
@@ -290,6 +293,16 @@ func (p *Pipeline) needsReleaseVersion(svc serviceinfo.ServiceInfo, rec recipe.R
 		}
 	}
 	return false
+}
+
+// CheckDependencies fails when depends_on can't be ordered (a cycle), unless
+// --no-deps ignores it. Nothing should run then, a dry run included: the
+// deploy waves can't be built.
+func (p *Pipeline) CheckDependencies() error {
+	if p.depErr == nil || p.options.NoDeps {
+		return nil
+	}
+	return errors.Wrap(p.depErr, "depends_on can't be ordered; break the cycle, or pass --no-deps to ignore depends_on")
 }
 
 // Results returns the collected task results after a run.
