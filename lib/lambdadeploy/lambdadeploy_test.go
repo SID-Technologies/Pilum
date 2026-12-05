@@ -152,6 +152,36 @@ func TestDeployRerunKeepsAlias(t *testing.T) {
 	require.Empty(t, fake.called("update-alias"))
 }
 
+// A function whose last update failed is repaired by deploying over it, so
+// that failure must not block the next deploy. Found by the Simulacrum
+// harness: every deploy after one failed update was refused.
+func TestDeployOverAFailedUpdate(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeLambda{responses: map[string][]string{
+		// An earlier update failed; this deploy's update runs, then succeeds.
+		"get-function-configuration": {config("Image", "Failed"), config("Image", "InProgress"), config("Image", "Successful")},
+		"update-function-code":       {`{}`},
+		"publish-version":            {`{"Version": "14"}`},
+		"list-aliases":               {`{"Aliases": [{"Name": "live", "FunctionVersion": "12"}]}`},
+		"update-alias":               {`{}`},
+	}}
+
+	result, err := lambdadeploy.Deploy(imageRequest(), fake.run, fakeClock())
+	require.NoError(t, err)
+	require.Equal(t, lambdadeploy.Result{Version: "14", Previous: "12"}, result)
+	require.Len(t, fake.called("update-function-code"), 1)
+
+	// A failed function (State, not LastUpdateStatus) can't take updates:
+	// still an error before the update.
+	failed := &fakeLambda{responses: map[string][]string{
+		"get-function-configuration": {`{"FunctionName": "fn", "PackageType": "Image", "State": "Failed", "StateReason": "no ENI"}`},
+	}}
+	_, err = lambdadeploy.Deploy(imageRequest(), failed.run, fakeClock())
+	require.ErrorContains(t, err, "function fn failed: no ENI")
+	require.Empty(t, failed.called("update-function-code"))
+}
+
 func TestDeployFailures(t *testing.T) {
 	t.Parallel()
 
