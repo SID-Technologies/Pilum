@@ -47,6 +47,7 @@ type deploymentOptions struct {
 	OnlyChanged  bool
 	Since        string
 	NoDeps       bool
+	FailFast     bool
 	NoWarm       bool
 	Env          string
 	Provider     string
@@ -71,6 +72,7 @@ func getDeploymentOptions() deploymentOptions {
 		OnlyChanged:  viper.GetBool("only-changed"),
 		Since:        viper.GetString("since"),
 		NoDeps:       viper.GetBool("no-deps"),
+		FailFast:     viper.GetBool("fail-fast"),
 		NoWarm:       viper.GetBool("no-warm"),
 		Env:          viper.GetString("env"),
 		Provider:     viper.GetString("provider"),
@@ -92,6 +94,7 @@ func (o deploymentOptions) toPipelineOptions() types.PipelineOptions {
 		OnlyTags:    o.OnlyTags,
 		ExcludeTags: o.ExcludeTags,
 		NoDeps:      o.NoDeps,
+		FailFast:    o.FailFast,
 		NoWarm:      o.NoWarm,
 	}
 }
@@ -111,6 +114,7 @@ func bindFlagsForDeploymentCommands(cmd *cobra.Command) error {
 		"only-changed",
 		"since",
 		"no-deps",
+		"fail-fast",
 		"no-warm",
 		"env",
 		"provider",
@@ -142,6 +146,7 @@ func addCommandFlags(cmd *cobra.Command, includeDryRun bool) {
 	cmd.Flags().Bool("only-changed", false, "Only deploy services with changes since base branch")
 	cmd.Flags().String("since", "", "Git ref to compare against (default: main or master)")
 	cmd.Flags().Bool("no-deps", false, "Disable dependency-based deployment ordering")
+	cmd.Flags().Bool("fail-fast", false, "Stop every service at the first failure (default: only the failed service and what depends on it stop)")
 	cmd.Flags().Bool("no-warm", false, "Skip build.warm, the shared cache fill before builds")
 	cmd.Flags().StringP("env", "e", "", "Environment to apply (merges overrides from environments block)")
 	cmd.Flags().String("provider", "", "Filter services by provider (e.g., gcp, aws, azure)")

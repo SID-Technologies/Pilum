@@ -19,8 +19,9 @@ import (
 	"github.com/sid-technologies/pilum/lib/types"
 )
 
-// executeTasksParallel runs tasks concurrently with a worker pool.
-func (p *Pipeline) executeTasksParallel(tasks []stepTask) error {
+// executeTasksParallel runs tasks concurrently with a worker pool, records
+// their results and returns the failed ones.
+func (p *Pipeline) executeTasksParallel(tasks []stepTask) []types.TaskResult {
 	var wg sync.WaitGroup
 	resultChan := make(chan types.TaskResult, len(tasks))
 	plan := p.planWorkers(tasks)
@@ -73,13 +74,13 @@ func (p *Pipeline) executeTasksParallel(tasks []stepTask) error {
 		}
 	}
 
-	return stepFailedError(failed)
+	return failed
 }
 
-// stepFailedError is the step's error when any service failed, or nil: the
-// failed services in name order, then each one's full error. The spinner
-// line cuts an error to one row, so this is where the whole cause shows.
-func stepFailedError(failed []types.TaskResult) error {
+// failedError lists failed services in name order, then each one's full
+// error, or is nil. The spinner line cuts an error to one row, so this is
+// where the whole cause shows.
+func failedError(failed []types.TaskResult) error {
 	if len(failed) == 0 {
 		return nil
 	}
@@ -100,7 +101,7 @@ func stepFailedError(failed []types.TaskResult) error {
 		details.WriteString(": ")
 		details.WriteString(strings.ReplaceAll(strings.TrimSpace(r.Error.Error()), "\n", "\n    "))
 	}
-	return errors.New("step failed for: %s%s", strings.Join(names, ", "), details.String())
+	return errors.New("failed: %s%s", strings.Join(names, ", "), details.String())
 }
 
 const (

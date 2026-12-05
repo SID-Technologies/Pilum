@@ -9,78 +9,7 @@ import (
 	"github.com/sid-technologies/pilum/lib/recipevars"
 	"github.com/sid-technologies/pilum/lib/registry"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
-	"github.com/sid-technologies/pilum/lib/types"
 )
-
-// executeStep runs step N for all services that have it.
-// displayStep is a running counter incremented only for steps that actually execute.
-func (p *Pipeline) executeStep(stepIdx, runnableSteps int, displayStep *int) error {
-	// Collect tasks for this step
-	var tasks []stepTask
-	stepNames := make(map[string]bool)
-
-	for _, svc := range p.services {
-		recipe, exists := p.getRecipeForService(svc)
-		if !exists {
-			continue
-		}
-		if stepIdx >= len(recipe.Steps) {
-			continue
-		}
-		step := &recipe.Steps[stepIdx]
-		// Skip steps based on name/tag filters
-		if p.shouldSkipStep(step) {
-			continue
-		}
-		stepNames[step.Name] = true
-		tasks = append(tasks, stepTask{service: svc, recipe: recipe, step: step})
-	}
-
-	if len(tasks) == 0 {
-		return nil
-	}
-
-	// Increment display step counter for this runnable step
-	*displayStep++
-
-	// Build step name
-	stepName := p.buildStepName(stepNames)
-	p.output.PrintStepHeader(*displayStep, runnableSteps, stepName)
-
-	// Show skipped services
-	for _, svc := range p.services {
-		recipe, exists := p.getRecipeForService(svc)
-		if !exists {
-			p.output.PrintSkipped(svc.DisplayName(), "no recipe")
-		} else if stepIdx >= len(recipe.Steps) {
-			p.output.PrintSkipped(svc.DisplayName(), "no step")
-		}
-	}
-
-	if p.options.DryRun {
-		if p.stepRequiresWaves(tasks) {
-			return p.dryRunWithWaves(tasks)
-		}
-		for _, t := range tasks {
-			cmd := p.generateCommand(t.service, t.step)
-			p.output.PrintDryRun(t.service.DisplayName(), t.step.Name, cmd)
-			p.dryRunResults = append(p.dryRunResults, types.DryRunEntry{
-				Service: t.service.DisplayName(),
-				Step:    t.step.Name,
-				Command: output.FormatCommand(cmd),
-			})
-		}
-		return nil
-	}
-
-	// Check if this step requires wave-based execution
-	if p.stepRequiresWaves(tasks) {
-		return p.executeStepWithWaves(tasks)
-	}
-
-	// Execute in parallel
-	return p.executeTasksParallel(tasks)
-}
 
 // shouldSkipStep checks if a step should be skipped based on tag filters.
 func (p *Pipeline) shouldSkipStep(step *recipe.Step) bool {
@@ -220,40 +149,4 @@ func (p *Pipeline) findMaxSteps() int {
 		maxSteps = p.options.MaxSteps
 	}
 	return maxSteps
-}
-
-// countRunnableSteps returns how many step indices (up to maxSteps) have at least
-// one service with a non-skipped step. This gives an accurate "X/Y" for headers
-// when tag filtering is active (e.g., --only-tags build).
-func (p *Pipeline) countRunnableSteps(maxSteps int) int {
-	count := 0
-	for stepIdx := 0; stepIdx < maxSteps; stepIdx++ {
-		for _, svc := range p.services {
-			recipe, exists := p.getRecipeForService(svc)
-			if !exists || stepIdx >= len(recipe.Steps) {
-				continue
-			}
-			if !p.shouldSkipStep(&recipe.Steps[stepIdx]) {
-				count++
-				break
-			}
-		}
-	}
-	return count
-}
-
-// stepHasAlwaysRun returns true if any recipe in this pipeline marks the step
-// at stepIdx with always_run: true. Used by the pipeline loop to decide whether
-// to continue execution past a failure. Returns false if no recipe declares it.
-func (p *Pipeline) stepHasAlwaysRun(stepIdx int) bool {
-	for _, svc := range p.services {
-		recipe, exists := p.getRecipeForService(svc)
-		if !exists || stepIdx >= len(recipe.Steps) {
-			continue
-		}
-		if recipe.Steps[stepIdx].AlwaysRun {
-			return true
-		}
-	}
-	return false
 }
