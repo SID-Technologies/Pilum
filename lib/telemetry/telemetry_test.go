@@ -289,7 +289,9 @@ func TestClassify(t *testing.T) {
 		"ERROR: (gcloud.run.deploy) NOT_FOUND: Requested entity was not found":     "not_found",
 		"dial tcp: lookup registry.example: no such host":                          "network",
 		"ERROR: failed to solve: process \"/bin/sh -c go build\" did not complete": "build_failed",
-		"npm ERR! code E401":     "auth",
+		"npm ERR! code E401": "auth",
+		"An error occurred (ExpiredTokenException) when calling the UpdateFunctionCode operation": "auth",
+		"(AuthorizationFailed) The client does not have authorization to perform action":          "permission",
 		"something odd happened": "unknown",
 	}
 	for text, want := range cases {

@@ -255,8 +255,13 @@ func ready(req Request, run Runner, clock Clock, when phase) (function, error) {
 	for {
 		described, err := run(aws.GetFunctionConfigurationCommand(req.Target, req.Function, ""))
 		if err != nil {
-			return function{}, errors.Wrap(err, "reading function %s (Pilum deploys to existing functions; create it first, e.g. with Terraform)",
-				req.Function)
+			// Only a missing function gets the hint; an expired token or a
+			// throttle isn't fixed by creating the function.
+			if strings.Contains(err.Error(), "ResourceNotFoundException") {
+				return function{}, errors.Wrap(err, "reading function %s (Pilum deploys to existing functions; create it first, e.g. with Terraform)",
+					req.Function)
+			}
+			return function{}, errors.Wrap(err, "reading function %s", req.Function)
 		}
 		var fn function
 		err = json.Unmarshal([]byte(described), &fn)

@@ -204,10 +204,6 @@ func TestDeployFailures(t *testing.T) {
 	_, err = lambdadeploy.Deploy(imageRequest(), fake.run, fakeClock())
 	require.ErrorContains(t, err, "function fn was still updating after 1m0s")
 
-	fake = &fakeLambda{errs: map[string]error{"get-function-configuration": fmt.Errorf("ResourceNotFoundException")}}
-	_, err = lambdadeploy.Deploy(imageRequest(), fake.run, fakeClock())
-	require.ErrorContains(t, err, "Pilum deploys to existing functions")
-
 	split := &fakeLambda{responses: map[string][]string{
 		"get-function-configuration": {config("Image", "Successful")},
 		"update-function-code":       {`{}`},
@@ -216,6 +212,42 @@ func TestDeployFailures(t *testing.T) {
 	}}
 	_, err = lambdadeploy.Deploy(imageRequest(), split.run, fakeClock())
 	require.ErrorContains(t, err, "splits traffic between versions")
+}
+
+// The "create it first" hint is for a missing function only; other
+// failures to read it keep the CLI's own message and get no hint.
+func TestReadFunctionHint(t *testing.T) {
+	t.Parallel()
+
+	const hint = "Pilum deploys to existing functions; create it first"
+	tests := []struct {
+		name     string
+		cliError string
+		wantHint bool
+	}{
+		{"missing function", "An error occurred (ResourceNotFoundException) when calling the GetFunctionConfiguration operation: Function not found", true},
+		{"expired token", "An error occurred (ExpiredTokenException) when calling the GetFunctionConfiguration operation: The security token included in the request is expired", false},
+		{"access denied", "An error occurred (AccessDeniedException) when calling the GetFunctionConfiguration operation", false},
+		{"throttled", "An error occurred (TooManyRequestsException) when calling the GetFunctionConfiguration operation: Rate exceeded", false},
+		{"network", "Could not connect to the endpoint URL: connection reset by peer", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeLambda{errs: map[string]error{"get-function-configuration": fmt.Errorf("%s", tc.cliError)}}
+
+			_, err := lambdadeploy.Deploy(imageRequest(), fake.run, fakeClock())
+
+			require.ErrorContains(t, err, "reading function fn")
+			require.ErrorContains(t, err, tc.cliError)
+			if tc.wantHint {
+				require.ErrorContains(t, err, hint)
+			} else {
+				require.NotContains(t, err.Error(), hint)
+			}
+		})
+	}
 }
 
 func buildDir(t *testing.T) string {
