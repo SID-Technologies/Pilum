@@ -232,3 +232,67 @@ func TestAcquireCorruptedLockFile(t *testing.T) {
 
 	Release(tmpDir)
 }
+
+// writeLock writes a lock file holding info under root.
+func writeLock(t *testing.T, root string, info Info) {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, lockDir), 0o700))
+	data, err := json.Marshal(info)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(FilePath(root), data, 0o600))
+}
+
+func TestReleaseLeavesLockTakenOverByAnotherProcess(t *testing.T) {
+	t.Parallel()
+
+	hostname, err := os.Hostname()
+	require.NoError(t, err)
+
+	tests := []struct {
+		name string
+		info Info
+	}{
+		// The parent process (go test) is alive, so the lock isn't stale.
+		{"another live PID on this host", Info{PID: os.Getppid(), Hostname: hostname}},
+		{"this PID on another host", Info{PID: os.Getpid(), Hostname: hostname + "-other"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			tmpDir := t.TempDir()
+			require.NoError(t, Acquire(tmpDir, "deploy", []string{"api"}, false))
+
+			// A --force deploy in another process replaces the lock.
+			tt.info.Timestamp = time.Now()
+			tt.info.Command = "deploy"
+			writeLock(t, tmpDir, tt.info)
+
+			// The first deploy finishing must not delete the new holder's lock.
+			Release(tmpDir)
+
+			got, err := readLock(FilePath(tmpDir))
+			require.NoError(t, err)
+			require.Equal(t, tt.info.PID, got.PID)
+			require.Equal(t, tt.info.Hostname, got.Hostname)
+
+			// So a third deploy is still refused.
+			err = Acquire(tmpDir, "deploy", []string{"api"}, false)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), "deployment locked")
+		})
+	}
+}
+
+func TestReleaseLeavesUnreadableLock(t *testing.T) {
+	t.Parallel()
+
+	tmpDir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(tmpDir, lockDir), 0o700))
+	require.NoError(t, os.WriteFile(FilePath(tmpDir), []byte("not json"), 0o600))
+
+	Release(tmpDir)
+
+	_, err := os.Stat(FilePath(tmpDir))
+	require.NoError(t, err)
+}

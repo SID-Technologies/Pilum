@@ -19,7 +19,7 @@ func HistoryCmd() *cobra.Command {
 		Short:   "Show deployment history",
 		Long:    "Show the history of pipeline runs (deploy, build, publish, push) recorded in this project.",
 		RunE: withJSON(func(cmd *cobra.Command, _ []string) (any, error) {
-			root, err := path.FindProjectRoot()
+			root, err := path.ProjectRootOrCwd()
 			if err != nil {
 				return nil, exitcodes.WithCode(exitcodes.NoServices,
 					errors.Wrap(err, "error finding project root"))

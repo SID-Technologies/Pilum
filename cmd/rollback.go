@@ -165,13 +165,15 @@ func runRollback(args []string) (any, error) {
 		}
 	}
 
-	if projectRoot, _ := path.FindProjectRoot(); projectRoot != "" {
-		release, lockErr := acquireLock(projectRoot, "rollback", services, viper.GetBool("force"))
-		if lockErr != nil {
-			return nil, lockErr
-		}
-		defer release()
+	projectRoot, rootErr := path.ProjectRootOrCwd()
+	if rootErr != nil {
+		return nil, exitcodes.WithCode(exitcodes.Lock, errors.Wrap(rootErr, "finding project root for the deployment lock"))
 	}
+	release, lockErr := acquireLock(projectRoot, "rollback", services, viper.GetBool("force"))
+	if lockErr != nil {
+		return nil, lockErr
+	}
+	defer release()
 
 	start := time.Now()
 	results := executeRollbacks(plans, timeout, debug)
@@ -311,8 +313,9 @@ func isInteractive() bool {
 }
 
 func recordRollbackHistory(results []rollbackResult, duration time.Duration) {
-	root, err := path.FindProjectRoot()
-	if err != nil || root == "" {
+	root, err := path.ProjectRootOrCwd()
+	if err != nil {
+		output.Debugf("not recording history: %v", err)
 		return
 	}
 

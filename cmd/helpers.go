@@ -227,11 +227,13 @@ func runPipeline(cmdName string, args []string, opts deploymentOptions, noServic
 		return nil
 	}
 
-	// Find project root for lock
-	projectRoot, _ := path.FindProjectRoot()
-
-	// Acquire deployment lock (skip for dry-runs)
-	if !opts.DryRun && projectRoot != "" {
+	// Acquire deployment lock (skip for dry-runs). Without a project root the
+	// lock lives in the working directory rather than being skipped.
+	if !opts.DryRun {
+		projectRoot, rootErr := path.ProjectRootOrCwd()
+		if rootErr != nil {
+			return exitcodes.WithCode(exitcodes.Lock, errors.Wrap(rootErr, "finding project root for the deployment lock"))
+		}
 		release, lockErr := acquireLock(projectRoot, cmdName, services, opts.Force)
 		if lockErr != nil {
 			return lockErr
@@ -384,8 +386,9 @@ func telemetryServices(services []serviceinfo.ServiceInfo, loaded []recipe.Info)
 
 // recordHistory saves a pipeline run to the history file.
 func recordHistory(cmdName, tag string, pipeline *orchestrator.Pipeline, duration time.Duration, runErr error) {
-	root, err := path.FindProjectRoot()
-	if err != nil || root == "" {
+	root, err := path.ProjectRootOrCwd()
+	if err != nil {
+		output.Debugf("not recording history: %v", err)
 		return
 	}
 

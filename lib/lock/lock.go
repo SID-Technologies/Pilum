@@ -118,9 +118,26 @@ func acquireWithRetry(projectRoot, command string, serviceNames []string, force 
 	return nil
 }
 
-// Release removes the deployment lock. It is safe to call even if no lock exists.
+// Release removes the deployment lock if this process still holds it. A lock
+// another deploy took over with --force, or one left unreadable, belongs to
+// someone else and is left alone. It is safe to call even if no lock exists.
 func Release(projectRoot string) {
-	_ = os.Remove(FilePath(projectRoot))
+	fp := FilePath(projectRoot)
+	info, err := readLock(fp)
+	if err != nil {
+		return
+	}
+	if !ownedByThisProcess(info) {
+		return
+	}
+	_ = os.Remove(fp)
+}
+
+// ownedByThisProcess reports whether the lock records this process's PID and
+// hostname.
+func ownedByThisProcess(info Info) bool {
+	hostname, _ := os.Hostname()
+	return info.PID == os.Getpid() && info.Hostname == hostname
 }
 
 // readLock reads and parses the lock file.
