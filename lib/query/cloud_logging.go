@@ -37,6 +37,7 @@ func isNoiseKey(key string) bool {
 
 // cloudLogEntry is the part of a Cloud Logging LogEntry a log line shows.
 type cloudLogEntry struct {
+	InsertID     string          `json:"insertId"`
 	Timestamp    string          `json:"timestamp"`
 	Severity     string          `json:"severity"`
 	TextPayload  string          `json:"textPayload"`

@@ -741,7 +741,7 @@ pilum dry-run --tag=v1.0.0
 pilum status
 pilum status my-api
 
-# Stream logs
+# Stream logs (Cloud Run polls Cloud Logging every 3s; Ctrl-C stops)
 pilum logs my-api --follow
 
 # View deployment history
