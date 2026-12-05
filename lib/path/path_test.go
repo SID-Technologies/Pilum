@@ -1,6 +1,7 @@
 package path_test
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -171,8 +172,7 @@ func TestFindProjectRootNoConfigFound(t *testing.T) {
 	// Find project root should fail
 	_, err = path.FindProjectRoot()
 
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "no project configuration found")
+	require.ErrorIs(t, err, path.ErrNoProjectRoot)
 }
 
 func TestFindProjectRootIgnoresDirectories(t *testing.T) {
@@ -197,8 +197,7 @@ func TestFindProjectRootIgnoresDirectories(t *testing.T) {
 	// Find project root should fail (directory named go.mod doesn't count)
 	_, err = path.FindProjectRoot()
 
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "no project configuration found")
+	require.ErrorIs(t, err, path.ErrNoProjectRoot)
 }
 
 func TestFindProjectRootInCurrentDirectory(t *testing.T) {
@@ -272,4 +271,127 @@ func TestRepoRoot(t *testing.T) {
 	worktree := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(worktree, ".git"), []byte("gitdir: x"), 0o600))
 	require.Equal(t, worktree, path.RepoRoot(worktree))
+}
+
+// chdir changes into dir for the rest of the test.
+func chdir(t *testing.T, dir string) {
+	t.Helper()
+	original, err := os.Getwd()
+	require.NoError(t, err)
+	require.NoError(t, os.Chdir(dir))
+	t.Cleanup(func() { _ = os.Chdir(original) })
+}
+
+func TestFindProjectRootWithPilumYaml(t *testing.T) {
+	// Not parallel - changes working directory
+
+	// The website deploy guides' layout: pilum.yaml and dist/, nothing else.
+	tmpDir := resolvePath(t, t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "pilum.yaml"), []byte("name: site\n"), 0o600))
+	require.NoError(t, os.Mkdir(filepath.Join(tmpDir, "dist"), 0o755))
+	chdir(t, filepath.Join(tmpDir, "dist"))
+
+	root, err := path.FindProjectRoot()
+	require.NoError(t, err)
+	require.Equal(t, tmpDir, root)
+}
+
+func TestFindProjectRootPrefersMarkersOverServiceFile(t *testing.T) {
+	// Not parallel - changes working directory
+
+	// In a monorepo, a service's pilum.yaml doesn't move the root (and so the
+	// deployment lock) away from the folder holding go.mod.
+	tmpDir := resolvePath(t, t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte("module x\n"), 0o600))
+	svc := filepath.Join(tmpDir, "services", "api")
+	require.NoError(t, os.MkdirAll(svc, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(svc, path.ServiceFile), []byte("name: api\n"), 0o600))
+	chdir(t, svc)
+
+	root, err := path.FindProjectRoot()
+	require.NoError(t, err)
+	require.Equal(t, tmpDir, root)
+}
+
+func TestFindProjectRootPrefersPilumConfig(t *testing.T) {
+	// Not parallel - changes working directory
+
+	// .pilum.yml at the top wins over a nearer go.mod in a service folder.
+	tmpDir := resolvePath(t, t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, path.ProjectFile), []byte("{}\n"), 0o600))
+	svc := filepath.Join(tmpDir, "services", "api")
+	require.NoError(t, os.MkdirAll(svc, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(svc, "go.mod"), []byte("module api\n"), 0o600))
+	chdir(t, svc)
+
+	root, err := path.FindProjectRoot()
+	require.NoError(t, err)
+	require.Equal(t, tmpDir, root)
+}
+
+func TestFindProjectRootStopsAtRepoRoot(t *testing.T) {
+	// Not parallel - changes working directory
+
+	// A marker above the repository must not become the project root.
+	outer := resolvePath(t, t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(outer, "package.json"), []byte("{}"), 0o600))
+	repo := filepath.Join(outer, "repo")
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git"), 0o755))
+	chdir(t, repo)
+
+	_, err := path.FindProjectRoot()
+	require.ErrorIs(t, err, path.ErrNoProjectRoot)
+
+	root, err := path.ProjectRootOrCwd()
+	require.NoError(t, err)
+	require.Equal(t, repo, root)
+}
+
+func TestFindProjectRootPrintsNothing(t *testing.T) {
+	// Not parallel - changes working directory and os.Stderr
+
+	chdir(t, t.TempDir())
+
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	original := os.Stderr
+	os.Stderr = w
+	t.Cleanup(func() { os.Stderr = original })
+
+	_, findErr := path.FindProjectRoot()
+	_, fallbackErr := path.ProjectRootOrCwd()
+
+	os.Stderr = original
+	require.NoError(t, w.Close())
+	printed, err := io.ReadAll(r)
+	require.NoError(t, err)
+
+	require.ErrorIs(t, findErr, path.ErrNoProjectRoot)
+	require.NoError(t, fallbackErr)
+	require.Empty(t, string(printed), "an ignored lookup error must not reach the user")
+}
+
+func TestProjectRootOrCwdFallsBackToWorkingDirectory(t *testing.T) {
+	// Not parallel - changes working directory
+
+	tmpDir := resolvePath(t, t.TempDir())
+	chdir(t, tmpDir)
+
+	root, err := path.ProjectRootOrCwd()
+	require.NoError(t, err)
+	require.Equal(t, tmpDir, root)
+}
+
+func TestProjectRootOrCwdUsesProjectRoot(t *testing.T) {
+	// Not parallel - changes working directory
+
+	tmpDir := resolvePath(t, t.TempDir())
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte("module x\n"), 0o600))
+	sub := filepath.Join(tmpDir, "cmd")
+	require.NoError(t, os.Mkdir(sub, 0o755))
+	chdir(t, sub)
+
+	root, err := path.ProjectRootOrCwd()
+	require.NoError(t, err)
+	require.Equal(t, tmpDir, root)
 }
