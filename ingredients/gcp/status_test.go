@@ -78,14 +78,20 @@ func TestGenerateLogsCommand(t *testing.T) {
 
 	cmd := gcp.GenerateLogsCommand(svc, 100, false)
 
-	require.Equal(t, "gcloud", cmd[0])
-	require.Equal(t, "run", cmd[1])
-	require.Equal(t, "services", cmd[2])
-	require.Equal(t, "logs", cmd[3])
-	require.Equal(t, "read", cmd[4])
-	require.Equal(t, "api-gateway", cmd[5])
-	require.Contains(t, cmd, "--limit=100")
-	require.Contains(t, cmd, "--project")
+	require.Equal(t, []string{
+		"gcloud", "logging", "read",
+		`resource.type="cloud_run_revision" AND resource.labels.service_name="api-gateway" AND resource.labels.location="us-central1"`,
+		"--format=json", "--order=desc", "--limit=100", "--project", "my-project",
+	}, cmd)
+}
+
+func TestGenerateLogsCommandNoRegion(t *testing.T) {
+	t.Parallel()
+
+	cmd := gcp.GenerateLogsCommand(serviceinfo.ServiceInfo{Name: "web"}, 10, false)
+
+	require.Equal(t, `resource.type="cloud_run_revision" AND resource.labels.service_name="web"`, cmd[3])
+	require.NotContains(t, cmd, "--project")
 }
 
 func TestGenerateLogsCommandNoLines(t *testing.T) {
@@ -114,14 +120,11 @@ func TestGenerateJobLogsCommand(t *testing.T) {
 
 	cmd := gcp.GenerateJobLogsCommand(svc, 50, false)
 
-	require.Equal(t, "gcloud", cmd[0])
-	require.Equal(t, "run", cmd[1])
-	require.Equal(t, "jobs", cmd[2])
-	require.Equal(t, "executions", cmd[3])
-	require.Equal(t, "list", cmd[4])
-	require.Contains(t, cmd, "--job")
-	require.Contains(t, cmd, "data-processor")
-	require.Contains(t, cmd, "--limit=50")
+	require.Equal(t, []string{
+		"gcloud", "logging", "read",
+		`resource.type="cloud_run_job" AND resource.labels.job_name="data-processor" AND resource.labels.location="us-central1"`,
+		"--format=json", "--order=desc", "--limit=50", "--project", "my-project",
+	}, cmd)
 }
 
 func TestGenerateLogsCommandFollowTails(t *testing.T) {

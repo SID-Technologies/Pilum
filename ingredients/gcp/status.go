@@ -32,37 +32,42 @@ func GenerateJobStatusCommand(svc serviceinfo.ServiceInfo) []string {
 	return cmd
 }
 
-// GenerateLogsCommand generates a gcloud command to read logs for a Cloud Run
-// service, or to stream them when follow is set.
+// GenerateLogsCommand generates a gcloud command to read the newest log
+// entries of a Cloud Run service as JSON, or to stream them when follow is
+// set. The snapshot reads Cloud Logging directly rather than through
+// `gcloud run services logs read`, whose formatter prints only textPayload
+// and so turns every structured (jsonPayload) line into a bare timestamp.
+// The caller renders the JSON entries (query.RenderLogs).
 func GenerateLogsCommand(svc serviceinfo.ServiceInfo, lines int, follow bool) []string {
 	if follow {
 		return tailLogsCommand("services", svc)
 	}
-
-	cmd := []string{
-		"gcloud", "run", "services", "logs", "read", svc.Name,
-		"--region", svc.Region,
-	}
-	if lines > 0 {
-		cmd = append(cmd, fmt.Sprintf("--limit=%d", lines))
-	}
-	if svc.Project != "" {
-		cmd = append(cmd, "--project", svc.Project)
-	}
-	return cmd
+	return readLogsCommand(svc, "cloud_run_revision", "service_name", lines)
 }
 
-// GenerateJobLogsCommand generates a gcloud command to list executions of a
-// Cloud Run Job, or to stream its logs when follow is set.
+// GenerateJobLogsCommand generates a gcloud command to read the newest log
+// entries of a Cloud Run Job's executions as JSON, or to stream them when
+// follow is set.
 func GenerateJobLogsCommand(svc serviceinfo.ServiceInfo, lines int, follow bool) []string {
 	if follow {
 		return tailLogsCommand("jobs", svc)
 	}
+	return readLogsCommand(svc, "cloud_run_job", "job_name", lines)
+}
+
+// readLogsCommand reads a Cloud Run resource's log entries with `gcloud
+// logging read`, newest first so --limit keeps the newest entries. gcloud's
+// default freshness of one day applies, as it did for `run services logs read`.
+func readLogsCommand(svc serviceinfo.ServiceInfo, resourceType, nameLabel string, lines int) []string {
+	filter := fmt.Sprintf("resource.type=%q AND resource.labels.%s=%q", resourceType, nameLabel, svc.Name)
+	if svc.Region != "" {
+		filter += fmt.Sprintf(" AND resource.labels.location=%q", svc.Region)
+	}
 
 	cmd := []string{
-		"gcloud", "run", "jobs", "executions", "list",
-		"--job", svc.Name,
-		"--region", svc.Region,
+		"gcloud", "logging", "read", filter,
+		"--format=json",
+		"--order=desc",
 	}
 	if lines > 0 {
 		cmd = append(cmd, fmt.Sprintf("--limit=%d", lines))

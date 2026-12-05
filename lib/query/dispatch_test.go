@@ -134,7 +134,7 @@ func TestGenerateLogsCommandGCP(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, "gcloud", cmd[0])
-	require.Contains(t, cmd, "logs")
+	require.Equal(t, []string{"gcloud", "logging", "read"}, cmd[:3])
 }
 
 func TestGenerateLogsCommandUnsupported(t *testing.T) {
