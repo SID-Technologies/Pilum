@@ -216,8 +216,9 @@ func (o *PipelineOutput) PrintWaveHeader(waveNum, totalWaves int) {
 	Printf("  %sWave %d/%d:%s\n", colorMuted, waveNum, totalWaves, colorReset)
 }
 
-// PrintSkippedDependency prints a message when a service is skipped due to a failed dependency.
-func (o *PipelineOutput) PrintSkippedDependency(serviceName, failedDep string) {
+// PrintSkippedDependency prints a service skipped because a dependency
+// failed or was itself skipped; why is "failed" or "was skipped".
+func (o *PipelineOutput) PrintSkippedDependency(serviceName, dependency, why string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
@@ -226,10 +227,10 @@ func (o *PipelineOutput) PrintSkippedDependency(serviceName, failedDep string) {
 		return
 	}
 	padded := o.padName(serviceName)
-	Printf("  %s%s%s %s %s(dependency %s failed)%s\n",
+	Printf("  %s%s%s %s %s(dependency %s %s)%s\n",
 		colorWarning, symbolSkipped, colorReset,
 		padded,
-		colorMuted, failedDep, colorReset)
+		colorMuted, dependency, why, colorReset)
 }
 
 // PrintInfo prints an info message.
@@ -423,24 +424,24 @@ func (o *PipelineOutput) PrintDryRunComplete(services, steps int) {
 		services, plural(services, "", "s"), steps, plural(steps, "", "s"))
 
 	if IsQuiet() {
-		fmt.Printf("DRY RUN: %s\n", summary)
+		Printf("DRY RUN: %s\n", summary)
 		return
 	}
 
-	fmt.Println()
-	fmt.Printf("%s%s Complete %s%s\n", colorPrimary, rule(3), rule(40), colorReset)
-	fmt.Printf("  %s%s%s Dry run: %s\n", colorInfo, symbolDryRun, colorReset, summary)
+	Println()
+	Printf("%s%s Complete %s%s\n", colorPrimary, rule(3), rule(40), colorReset)
+	Printf("  %s%s%s Dry run: %s\n", colorInfo, symbolDryRun, colorReset, summary)
 
 	if len(o.unbuiltDeps) > 0 {
-		fmt.Printf("  %s%s%s %d dependenc%s would NOT be built or updated (not part of this run):\n",
+		Printf("  %s%s%s %d dependenc%s would NOT be built or updated (not part of this run):\n",
 			colorWarning, symbolWarning, colorReset,
 			len(o.unbuiltDeps), plural(len(o.unbuiltDeps), "y", "ies"))
 
 		for _, d := range o.unbuiltDeps {
-			fmt.Printf("     %s → %s\n", d.Service, d.Dependency)
+			Printf("     %s → %s\n", d.Service, d.Dependency)
 		}
 	}
-	fmt.Println()
+	Println()
 }
 
 // plural picks a suffix for n.

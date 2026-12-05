@@ -240,6 +240,11 @@ func runPipeline(cmdName string, args []string, opts deploymentOptions, noServic
 
 	// Before the lock, commit status, webhooks and history: tag filters that
 	// select nothing are a usage error, not a failed deploy.
+	err = pipeline.CheckDependencies()
+	if err != nil {
+		return exitcodes.WithCode(exitcodes.InvalidArgs, err)
+	}
+
 	nothingToRun, err := pipeline.CheckTagFilters()
 	if err != nil {
 		return exitcodes.WithCode(exitcodes.InvalidArgs, err)

@@ -118,7 +118,6 @@ func (p *Pipeline) runPhases() error {
 
 	multi := len(waves) > 1
 	for i, wave := range waves {
-		p.skipDependents(wave, state)
 		waveNum := 0
 		if multi {
 			waveNum = i + 1
@@ -126,6 +125,7 @@ func (p *Pipeline) runPhases() error {
 				p.output.PrintPhaseHeader(fmt.Sprintf("Deploy wave %d/%d: %s", waveNum, len(waves), waveNames(wave)))
 			}
 		}
+		p.skipDependents(wave, state)
 		p.runSteps(wave, p.deployPhase, state, total, &display, waveNum, false)
 	}
 
@@ -183,7 +183,7 @@ func (p *Pipeline) skipDependents(wave []serviceinfo.ServiceInfo, state *runStat
 			continue
 		}
 		state.skipped[svc.DisplayName()] = "dependency " + dep + " " + why
-		p.output.PrintSkippedDependency(svc.DisplayName(), dep)
+		p.output.PrintSkippedDependency(svc.DisplayName(), dep, why)
 		p.recordSkipped(svc, "dependency "+dep+" "+why)
 	}
 }
