@@ -591,14 +591,14 @@ func CalculateWaves(services []ServiceInfo) ([][]ServiceInfo, error) {
 func ListServices(services []*ServiceInfo) {
 	output.Header("Found %d services:", len(services))
 	for _, svc := range services {
-		fmt.Printf("  %s•%s %s\n", output.Primary, output.Reset, svc.DisplayName())
-		fmt.Printf("      %sProvider:%s %s\n", output.Muted, output.Reset, svc.Provider)
-		fmt.Printf("      %sProject:%s  %s\n", output.Muted, output.Reset, svc.Project)
+		output.Printf("  %s•%s %s\n", output.Primary, output.Reset, svc.DisplayName())
+		output.Printf("      %sProvider:%s %s\n", output.Muted, output.Reset, svc.Provider)
+		output.Printf("      %sProject:%s  %s\n", output.Muted, output.Reset, svc.Project)
 		if !svc.IsMultiRegion {
 			// Only show region separately if not already in display name
-			fmt.Printf("      %sRegion:%s   %s\n", output.Muted, output.Reset, svc.Region)
+			output.Printf("      %sRegion:%s   %s\n", output.Muted, output.Reset, svc.Region)
 		}
-		fmt.Printf("      %sService:%s  %s\n", output.Muted, output.Reset, svc.Runtime.Service)
-		fmt.Println()
+		output.Printf("      %sService:%s  %s\n", output.Muted, output.Reset, svc.Runtime.Service)
+		output.Println()
 	}
 }

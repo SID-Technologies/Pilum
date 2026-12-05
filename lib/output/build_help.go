@@ -1,13 +1,11 @@
 package output
 
-import "fmt"
-
 // PrintBuildHelp prints the styled build command reference.
 func PrintBuildHelp() {
-	fmt.Printf("\n%s%sBuild Command Reference%s\n\n", Bold, Primary, Reset)
+	Printf("\n%s%sBuild Command Reference%s\n\n", Bold, Primary, Reset)
 
-	fmt.Printf("  Build commands are configured in your %spilum.yaml%s under the %sbuild%s section.\n", Accent, Reset, Accent, Reset)
-	fmt.Printf("  The %scmd%s field specifies the shell command to build your service.\n\n", Accent, Reset)
+	Printf("  Build commands are configured in your %spilum.yaml%s under the %sbuild%s section.\n", Accent, Reset, Accent, Reset)
+	Printf("  The %scmd%s field specifies the shell command to build your service.\n\n", Accent, Reset)
 
 	// Go
 	printLanguageHeader("Go")
@@ -54,7 +52,7 @@ func PrintBuildHelp() {
       cmd: "pnpm --filter @scope/package... build"
     npm:
       package_manager: pnpm`)
-	fmt.Printf("  %sThe '...' suffix builds the package AND all its workspace dependencies.%s\n\n", Muted, Reset)
+	Printf("  %sThe '...' suffix builds the package AND all its workspace dependencies.%s\n\n", Muted, Reset)
 
 	printSubHeader("yarn:")
 	printYAMLSnippet(`    build:
@@ -89,36 +87,36 @@ func PrintBuildHelp() {
 
 	// Package manager notes
 	printSectionHeader("Package Managers")
-	fmt.Printf("  The %snpm.package_manager%s field controls the install command:\n\n", Accent, Reset)
-	fmt.Printf("    %snpm%s   %s(default)%s  %s→%s  npm ci\n", Bold, Reset, Muted, Reset, Muted, Reset)
-	fmt.Printf("    %spnpm%s            %s→%s  pnpm install --frozen-lockfile\n", Bold, Reset, Muted, Reset)
-	fmt.Printf("    %syarn%s            %s→%s  yarn install --frozen-lockfile\n", Bold, Reset, Muted, Reset)
-	fmt.Printf("    %sbun%s             %s→%s  bun install --frozen-lockfile\n\n", Bold, Reset, Muted, Reset)
+	Printf("  The %snpm.package_manager%s field controls the install command:\n\n", Accent, Reset)
+	Printf("    %snpm%s   %s(default)%s  %s→%s  npm ci\n", Bold, Reset, Muted, Reset, Muted, Reset)
+	Printf("    %spnpm%s            %s→%s  pnpm install --frozen-lockfile\n", Bold, Reset, Muted, Reset)
+	Printf("    %syarn%s            %s→%s  yarn install --frozen-lockfile\n", Bold, Reset, Muted, Reset)
+	Printf("    %sbun%s             %s→%s  bun install --frozen-lockfile\n\n", Bold, Reset, Muted, Reset)
 
 	// Tips
 	printSectionHeader("Tips")
-	fmt.Printf("  %s%s%s Use %spilum check%s to validate your configuration\n", SuccessColor, SymbolInfo, Reset, Accent, Reset)
-	fmt.Printf("  %s%s%s Use %s--verbose%s to stream build output in real-time\n", SuccessColor, SymbolInfo, Reset, Accent, Reset)
-	fmt.Printf("  %s%s%s Use %s--dry-run%s to see what would run without executing\n", SuccessColor, SymbolInfo, Reset, Accent, Reset)
-	fmt.Printf("  %s%s%s The %slanguage%s field is informational — %scmd%s is what executes\n", WarningColor, SymbolWarning, Reset, Accent, Reset, Accent, Reset)
+	Printf("  %s%s%s Use %spilum check%s to validate your configuration\n", SuccessColor, SymbolInfo, Reset, Accent, Reset)
+	Printf("  %s%s%s Use %s--verbose%s to stream build output in real-time\n", SuccessColor, SymbolInfo, Reset, Accent, Reset)
+	Printf("  %s%s%s Use %s--dry-run%s to see what would run without executing\n", SuccessColor, SymbolInfo, Reset, Accent, Reset)
+	Printf("  %s%s%s The %slanguage%s field is informational — %scmd%s is what executes\n", WarningColor, SymbolWarning, Reset, Accent, Reset, Accent, Reset)
 }
 
 func printLanguageHeader(name string) {
-	fmt.Printf("%s%s%s%s\n\n", Bold, Primary, name, Reset)
+	Printf("%s%s%s%s\n\n", Bold, Primary, name, Reset)
 }
 
 func printSectionHeader(name string) {
-	fmt.Printf("%s%s%s%s\n\n", Bold, Primary, name, Reset)
+	Printf("%s%s%s%s\n\n", Bold, Primary, name, Reset)
 }
 
 func printSubHeader(name string) {
-	fmt.Printf("  %s%s%s\n\n", Bold, name, Reset)
+	Printf("  %s%s%s\n\n", Bold, name, Reset)
 }
 
 func printHint(text string) {
-	fmt.Printf("  %s%s%s\n\n", Muted, text, Reset)
+	Printf("  %s%s%s\n\n", Muted, text, Reset)
 }
 
 func printYAMLSnippet(yaml string) {
-	fmt.Printf("%s%s%s\n\n", Muted, yaml, Reset)
+	Printf("%s%s%s\n\n", Muted, yaml, Reset)
 }

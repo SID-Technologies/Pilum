@@ -33,7 +33,7 @@ func PrintFlags(flags []types.FlagArg) {
 		output = append(output, "") // empty line for spacing
 	}
 
-	fmt.Println(strings.Join(output, "\n"))
+	Println(strings.Join(output, "\n"))
 }
 
 func DisplayMissingFlags(missingFlags []types.FlagArg) {
@@ -48,5 +48,5 @@ func DisplayMissingFlags(missingFlags []types.FlagArg) {
 		output = append(output, flagLine)
 	}
 
-	fmt.Println(strings.Join(output, "\n"))
+	Println(strings.Join(output, "\n"))
 }

@@ -28,6 +28,7 @@
 - [x] `--verbose / -v` - Stream command stdout/stderr in real-time
 - [x] `--quiet / -q` - Minimal output (CI-friendly)
 - [x] `--json` - JSON output for scripting/automation
+- [x] `--no-color` - Plain output (also `NO_COLOR`); automatic when output isn't a terminal
 - [x] Environment variable substitution in recipes (`${VAR}`)
 - [x] Better error messages with suggestions ("did you mean X?")
 - [x] **Wave-based deployment ordering** - Deploy/execute steps respect `depends_on`, build/push remain flat parallel

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"fmt"
 	"os"
 	"strings"
 
@@ -22,6 +21,7 @@ var (
 	quietFlag       bool
 	jsonFlag        bool
 	noGitIgnoreFlag bool
+	noColorFlag     bool
 )
 
 // version is set at build time via ldflags:
@@ -89,8 +89,11 @@ func init() {
 	defaultHelpFunc := rootCmd.HelpFunc()
 	rootCmd.SetHelpFunc(func(cmd *cobra.Command, args []string) {
 		if cmd.Parent() == nil {
+			// --help returns before cobra's initializers run, so apply
+			// --no-color here too.
+			initOutputMode()
 			banner := output.PrintBanner(version)
-			fmt.Print(banner)
+			output.Print(banner)
 		}
 		defaultHelpFunc(cmd, args)
 	})
@@ -100,13 +103,22 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&quietFlag, "quiet", "q", false, "Minimal output (CI-friendly)")
 	rootCmd.PersistentFlags().BoolVar(&jsonFlag, "json", false, "Output as JSON for scripting")
 	rootCmd.PersistentFlags().BoolVar(&noGitIgnoreFlag, "no-gitignore", false, "Don't read .gitignore for ignore patterns")
+	rootCmd.PersistentFlags().BoolVar(&noColorFlag, "no-color", false,
+		"Disable colored output (also NO_COLOR or PILUM_NO_COLOR; off by default when output isn't a terminal)")
 
 	// Mark flags as mutually exclusive
 	rootCmd.MarkFlagsMutuallyExclusive("verbose", "quiet", "json")
 }
 
-// initOutputMode sets the global output mode based on flags.
+// initOutputMode sets the global output mode and color override from flags.
 func initOutputMode() {
+	// PILUM_NO_COLOR reaches here through viper's PILUM_ prefix (initConfig).
+	if noColorFlag || viper.GetBool("no-color") {
+		output.SetColorMode(output.ColorNever)
+	} else {
+		output.SetColorMode(output.ColorAuto)
+	}
+
 	switch {
 	case verboseFlag:
 		output.SetMode(output.ModeVerbose)

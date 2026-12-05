@@ -657,6 +657,7 @@ Map the schema URL to `pilum.yaml` files in **Settings > Languages & Frameworks 
 | `--quiet` | `-q` | Minimal output (CI-friendly) |
 | `--json` | | Output as JSON for scripting |
 | `--no-gitignore` | | Don't read `.gitignore` for ignore patterns |
+| `--no-color` | | Plain output without colors. Also `NO_COLOR` or `PILUM_NO_COLOR`. Colors and the spinner animation are off anyway when output isn't a terminal; `FORCE_COLOR` turns colors back on |
 
 ### Pipeline Flags
 

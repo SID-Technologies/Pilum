@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/exitcodes"
 	"github.com/sid-technologies/pilum/lib/history"
@@ -99,7 +97,7 @@ func printHistory(entries []history.Entry) {
 
 		ts := e.Timestamp.Local().Format("2006-01-02 15:04")
 
-		fmt.Printf("  %s%s%s  %s%s%s  %-8s %-10s %s %d/%d%s  %s(%s)%s\n",
+		output.Printf("  %s%s%s  %s%s%s  %-8s %-10s %s %d/%d%s  %s(%s)%s\n",
 			output.Muted, e.ID, output.Reset,
 			output.Muted, ts, output.Reset,
 			e.Command,
@@ -108,7 +106,7 @@ func printHistory(entries []history.Entry) {
 			output.Muted, e.Duration, output.Reset,
 		)
 	}
-	fmt.Println()
+	output.Println()
 }
 
 // nolint: gochecknoinits // Standard Cobra pattern for initializing commands

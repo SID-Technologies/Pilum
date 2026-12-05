@@ -180,15 +180,15 @@ func printStatusTable(statuses []query.ServiceStatus) {
 			image = "—"
 		}
 
-		fmt.Printf("  %s%s%s  %-20s %-12s %-18s %s\n",
+		output.Printf("  %s%s%s  %-20s %-12s %-18s %s\n",
 			color, symbol, output.Reset,
 			s.Name, s.Status, s.Region, image)
 
 		if s.URL != "" {
-			fmt.Printf("      %s%s%s\n", output.Muted, s.URL, output.Reset)
+			output.Printf("      %s%s%s\n", output.Muted, s.URL, output.Reset)
 		}
 	}
-	fmt.Println()
+	output.Println()
 }
 
 //nolint:gochecknoinits // Standard Cobra pattern for initializing commands

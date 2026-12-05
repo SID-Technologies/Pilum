@@ -83,9 +83,9 @@ func (o *PipelineOutput) PrintHeader(message string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	fmt.Println()
-	fmt.Printf("%s%s%s\n", colorBold, message, colorReset)
-	fmt.Println()
+	Println()
+	Printf("%s%s%s\n", colorBold, message, colorReset)
+	Println()
 }
 
 // rule is a header line n characters wide. "━" is three bytes, so a byte
@@ -102,7 +102,7 @@ func (o *PipelineOutput) PrintStepHeader(stepNum, totalSteps int, stepName strin
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	fmt.Printf("\n%s%s Step %d/%d: %s %s%s\n", colorPrimary, rule(3), stepNum, totalSteps, stepName, rule(40), colorReset)
+	Printf("\n%s%s Step %d/%d: %s %s%s\n", colorPrimary, rule(3), stepNum, totalSteps, stepName, rule(40), colorReset)
 }
 
 // PrintPhaseHeader prints the header of a phase that runs outside the
@@ -114,7 +114,7 @@ func (o *PipelineOutput) PrintPhaseHeader(name string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	fmt.Printf("\n%s%s %s %s%s\n", colorPrimary, rule(3), name, rule(40), colorReset)
+	Printf("\n%s%s %s %s%s\n", colorPrimary, rule(3), name, rule(40), colorReset)
 }
 
 // PrintRunning prints a running status for a service.
@@ -127,7 +127,7 @@ func (o *PipelineOutput) PrintRunning(serviceName, stepName string) {
 		return
 	}
 	padded := o.padName(serviceName)
-	fmt.Printf("  %s%s%s %s %s%s%s\n",
+	Printf("  %s%s%s %s %s%s%s\n",
 		colorWarning, symbolRunning, colorReset,
 		padded,
 		colorMuted, stepName, colorReset)
@@ -143,7 +143,7 @@ func (o *PipelineOutput) PrintSuccess(serviceName string, duration time.Duration
 		return
 	}
 	padded := o.padName(serviceName)
-	fmt.Printf("  %s%s%s %s %s(%s)%s\n",
+	Printf("  %s%s%s %s %s(%s)%s\n",
 		colorSuccess, symbolSuccess, colorReset,
 		padded,
 		colorMuted, FormatDuration(duration), colorReset)
@@ -163,7 +163,7 @@ func (o *PipelineOutput) PrintFailure(serviceName string, err error) {
 	if err != nil {
 		errMsg = err.Error()
 	}
-	fmt.Printf("  %s%s%s %s %sfailed: %s%s\n",
+	Printf("  %s%s%s %s %sfailed: %s%s\n",
 		colorError, symbolFailure, colorReset,
 		padded,
 		colorError, errMsg, colorReset)
@@ -179,7 +179,7 @@ func (o *PipelineOutput) PrintSkipped(serviceName, reason string) {
 		return
 	}
 	padded := o.padName(serviceName)
-	fmt.Printf("  %s%s%s %s %s(%s)%s\n",
+	Printf("  %s%s%s %s %s(%s)%s\n",
 		colorMuted, symbolSkipped, colorReset,
 		padded,
 		colorMuted, reason, colorReset)
@@ -195,12 +195,12 @@ func (o *PipelineOutput) PrintDryRun(serviceName, stepName string, command any) 
 
 	padded := o.padName(serviceName)
 	cmdStr := FormatCommand(command)
-	fmt.Printf("  %s%s%s %s %s%s%s\n",
+	Printf("  %s%s%s %s %s%s%s\n",
 		colorInfo, symbolDryRun, colorReset,
 		padded,
 		colorMuted, stepName, colorReset)
 	if cmdStr != "" {
-		fmt.Printf("      %s→ %s%s\n", colorMuted, cmdStr, colorReset)
+		Printf("      %s→ %s%s\n", colorMuted, cmdStr, colorReset)
 	}
 }
 
@@ -212,7 +212,7 @@ func (o *PipelineOutput) PrintWaveHeader(waveNum, totalWaves int) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	fmt.Printf("  %sWave %d/%d:%s\n", colorMuted, waveNum, totalWaves, colorReset)
+	Printf("  %sWave %d/%d:%s\n", colorMuted, waveNum, totalWaves, colorReset)
 }
 
 // PrintSkippedDependency prints a message when a service is skipped due to a failed dependency.
@@ -225,7 +225,7 @@ func (o *PipelineOutput) PrintSkippedDependency(serviceName, failedDep string) {
 		return
 	}
 	padded := o.padName(serviceName)
-	fmt.Printf("  %s%s%s %s %s(dependency %s failed)%s\n",
+	Printf("  %s%s%s %s %s(dependency %s failed)%s\n",
 		colorWarning, symbolSkipped, colorReset,
 		padded,
 		colorMuted, failedDep, colorReset)
@@ -239,7 +239,7 @@ func (o *PipelineOutput) PrintInfo(message string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	fmt.Printf("  %s%s%s\n", colorMuted, message, colorReset)
+	Printf("  %s%s%s\n", colorMuted, message, colorReset)
 }
 
 // JSONResult represents the JSON output format.
@@ -325,49 +325,49 @@ func (o *PipelineOutput) PrintComplete(results []types.TaskResult) {
 	// Quiet mode: just print a summary line
 	if IsQuiet() {
 		if len(o.unbuiltDeps) > 0 {
-			fmt.Printf("SKIPPED: %d dependenc%s not part of this run (not built): %s\n",
+			Printf("SKIPPED: %d dependenc%s not part of this run (not built): %s\n",
 				len(o.unbuiltDeps), plural(len(o.unbuiltDeps), "y", "ies"), o.unbuiltDepList())
 		}
 
 		if failedCount == 0 {
-			fmt.Printf("OK: %d/%d services completed in %s\n",
+			Printf("OK: %d/%d services completed in %s\n",
 				successCount, successCount+failedCount, FormatDuration(totalDuration))
 		} else {
-			fmt.Printf("FAILED: %d/%d services failed (%s)\n",
+			Printf("FAILED: %d/%d services failed (%s)\n",
 				failedCount, successCount+failedCount, strings.Join(failedServices, ", "))
 		}
 		return
 	}
 
 	// Normal/verbose mode: print full summary
-	fmt.Println()
-	fmt.Printf("%s%s Complete %s%s\n", colorPrimary, rule(3), rule(40), colorReset)
+	Println()
+	Printf("%s%s Complete %s%s\n", colorPrimary, rule(3), rule(40), colorReset)
 
 	if failedCount == 0 {
-		fmt.Printf("  %s%s%s %d/%d services completed successfully\n",
+		Printf("  %s%s%s %d/%d services completed successfully\n",
 			colorSuccess, symbolSuccess, colorReset,
 			successCount, successCount+failedCount)
 	} else {
-		fmt.Printf("  %s%s%s %d/%d services completed, %d failed\n",
+		Printf("  %s%s%s %d/%d services completed, %d failed\n",
 			colorError, symbolFailure, colorReset,
 			successCount, successCount+failedCount, failedCount)
-		fmt.Printf("     Failed: %s\n", strings.Join(failedServices, ", "))
+		Printf("     Failed: %s\n", strings.Join(failedServices, ", "))
 	}
 
 	if len(o.unbuiltDeps) > 0 {
-		fmt.Printf("  %s%s%s %d dependenc%s NOT built or updated (not part of this run):\n",
+		Printf("  %s%s%s %d dependenc%s NOT built or updated (not part of this run):\n",
 			colorWarning, symbolWarning, colorReset,
 			len(o.unbuiltDeps), plural(len(o.unbuiltDeps), "y", "ies"))
 
 		for _, d := range o.unbuiltDeps {
-			fmt.Printf("     %s → %s\n", d.Service, d.Dependency)
+			Printf("     %s → %s\n", d.Service, d.Dependency)
 		}
 
-		fmt.Println("     Include them explicitly if you expected a fresh build.")
+		Println("     Include them explicitly if you expected a fresh build.")
 	}
 
-	fmt.Printf("     Total time: %s\n", FormatDuration(totalDuration))
-	fmt.Println()
+	Printf("     Total time: %s\n", FormatDuration(totalDuration))
+	Println()
 }
 
 // plural picks a suffix for n.

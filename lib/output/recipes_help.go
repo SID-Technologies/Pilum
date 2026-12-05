@@ -43,7 +43,7 @@ func PrintRecipeList(recipes []RecipeListItem) {
 	if IsJSON() {
 		return
 	}
-	fmt.Printf("\n%s%sAvailable Recipes%s\n\n", Bold, Primary, Reset)
+	Printf("\n%s%sAvailable Recipes%s\n\n", Bold, Primary, Reset)
 
 	// Find max key length for alignment
 	maxLen := 0
@@ -58,10 +58,10 @@ func PrintRecipeList(recipes []RecipeListItem) {
 		if r.Source != "" {
 			source = fmt.Sprintf("  %s(%s)%s", Accent, r.Source, Reset)
 		}
-		fmt.Printf("  %s%-*s%s  %s%s%s%s\n", Bold, maxLen, r.Key, Reset, Muted, r.Description, Reset, source)
+		Printf("  %s%-*s%s  %s%s%s%s\n", Bold, maxLen, r.Key, Reset, Muted, r.Description, Reset, source)
 	}
 
-	fmt.Printf("\n  %sRun %spilum recipes <name>%s%s for details on a specific recipe.%s\n\n", Muted, Accent, Reset, Muted, Reset)
+	Printf("\n  %sRun %spilum recipes <name>%s%s for details on a specific recipe.%s\n\n", Muted, Accent, Reset, Muted, Reset)
 }
 
 // PrintRecipeDetail prints a detailed view of a single recipe.
@@ -70,32 +70,32 @@ func PrintRecipeDetail(detail RecipeDetail) {
 	if IsJSON() {
 		return
 	}
-	fmt.Printf("\n%s%s%s%s\n", Bold, Primary, detail.Name, Reset)
-	fmt.Printf("  %s%s%s\n\n", Muted, detail.Description, Reset)
+	Printf("\n%s%s%s%s\n", Bold, Primary, detail.Name, Reset)
+	Printf("  %s%s%s\n\n", Muted, detail.Description, Reset)
 
 	// Provider info
 	provider := detail.Provider
 	if detail.Service != "" {
 		provider += " / " + detail.Service
 	}
-	fmt.Printf("  %sProvider:%s  %s\n", Bold, Reset, provider)
-	fmt.Printf("  %sSource:%s    %s\n\n", Bold, Reset, detail.Source)
+	Printf("  %sProvider:%s  %s\n", Bold, Reset, provider)
+	Printf("  %sSource:%s    %s\n\n", Bold, Reset, detail.Source)
 
 	// Required fields
 	if len(detail.RequiredFields) > 0 {
-		fmt.Printf("%s%sRequired Fields%s\n\n", Bold, Primary, Reset)
+		Printf("%s%sRequired Fields%s\n\n", Bold, Primary, Reset)
 		printFields(detail.RequiredFields)
 	}
 
 	// Optional fields
 	if len(detail.OptionalFields) > 0 {
-		fmt.Printf("%s%sOptional Fields%s\n\n", Bold, Primary, Reset)
+		Printf("%s%sOptional Fields%s\n\n", Bold, Primary, Reset)
 		printFields(detail.OptionalFields)
 	}
 
 	// Steps
 	if len(detail.Steps) > 0 {
-		fmt.Printf("%s%sSteps%s\n\n", Bold, Primary, Reset)
+		Printf("%s%sSteps%s\n\n", Bold, Primary, Reset)
 		for i, step := range detail.Steps {
 			tags := ""
 			if len(step.Tags) > 0 {
@@ -105,9 +105,9 @@ func PrintRecipeDetail(detail RecipeDetail) {
 			if step.Timeout > 0 {
 				timeout = fmt.Sprintf("  %stimeout: %ds%s", Muted, step.Timeout, Reset)
 			}
-			fmt.Printf("  %s%d.%s %s%s%s\n", Muted, i+1, Reset, step.Name, tags, timeout)
+			Printf("  %s%d.%s %s%s%s\n", Muted, i+1, Reset, step.Name, tags, timeout)
 		}
-		fmt.Println()
+		Println()
 	}
 }
 
@@ -125,9 +125,9 @@ func printFields(fields []RecipeField) {
 		if f.Default != "" {
 			def = fmt.Sprintf("  %s(default: %s)%s", Muted, f.Default, Reset)
 		}
-		fmt.Printf("  %s%-*s%s  %s%s\n", Accent, maxLen, f.Name, Reset, f.Description, def)
+		Printf("  %s%-*s%s  %s%s\n", Accent, maxLen, f.Name, Reset, f.Description, def)
 	}
-	fmt.Println()
+	Println()
 }
 
 func joinStrings(strs []string, sep string) string {
