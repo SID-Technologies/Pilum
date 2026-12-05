@@ -148,11 +148,7 @@ func GenerateECSStatusCommand(svc serviceinfo.ServiceInfo) []string {
 
 // GenerateECSLogsCommand tails the service's CloudWatch log group.
 func GenerateECSLogsCommand(svc serviceinfo.ServiceInfo, follow bool) []string {
-	cmd := withTarget([]string{"aws", "logs", "tail", ParseECSConfig(svc).LogGroup}, svc)
-	if follow {
-		cmd = append(cmd, "--follow")
-	}
-	return cmd
+	return withLogWindow(withTarget([]string{"aws", "logs", "tail", ParseECSConfig(svc).LogGroup}, svc), follow)
 }
 
 // FailedRolloutTag marks a task definition revision whose rollout failed,

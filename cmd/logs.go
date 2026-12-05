@@ -114,6 +114,7 @@ func runLogs(serviceName string) (any, error) {
 	}
 
 	logOutput = query.RenderLogs(svc, logOutput)
+	logOutput = query.LimitLogLines(svc, logOutput, lines)
 	fmt.Print(logOutput)
 
 	// Return structured data for JSON mode

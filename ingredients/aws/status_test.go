@@ -58,6 +58,8 @@ func TestGenerateLogsCommand(t *testing.T) {
 	require.Equal(t, "/aws/lambda/my-function", cmd[3])
 	require.Contains(t, cmd, "--region")
 	require.NotContains(t, cmd, "--follow")
+	// `aws logs tail` reads 10 minutes back by default; a snapshot reads a day.
+	require.Equal(t, []string{"--since", aws.SnapshotLogWindow}, cmd[len(cmd)-2:])
 }
 
 func TestGenerateLogsCommandFollow(t *testing.T) {
@@ -71,4 +73,5 @@ func TestGenerateLogsCommandFollow(t *testing.T) {
 	cmd := aws.GenerateLogsCommand(svc, true)
 
 	require.Contains(t, cmd, "--follow")
+	require.NotContains(t, cmd, "--since")
 }

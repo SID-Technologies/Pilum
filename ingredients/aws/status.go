@@ -30,9 +30,21 @@ func GenerateLogsCommand(svc serviceinfo.ServiceInfo, follow bool) []string {
 	cmd := []string{
 		"aws", "logs", "tail", logGroup,
 	}
-	cmd = withTarget(cmd, svc)
+	return withLogWindow(withTarget(cmd, svc), follow)
+}
+
+// SnapshotLogWindow is how far back a logs snapshot reads. `aws logs tail`
+// defaults to the last 10 minutes, so a function that last ran an hour ago
+// printed nothing, whatever -n asked for. It has no line limit either: the
+// caller keeps the last N lines of what this window returns.
+const SnapshotLogWindow = "1d"
+
+// withLogWindow finishes an `aws logs tail` command: --follow streams from
+// now, a snapshot reads SnapshotLogWindow back.
+func withLogWindow(cmd []string, follow bool) []string {
 	if follow {
-		cmd = append(cmd, "--follow")
+		return append(cmd, "--follow")
 	}
-	return cmd
+
+	return append(cmd, "--since", SnapshotLogWindow)
 }

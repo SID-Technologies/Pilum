@@ -83,6 +83,41 @@ func GenerateLogsCommand(svc serviceinfo.ServiceInfo, lines int, follow bool) ([
 	}
 }
 
+// LimitLogLines keeps the last `lines` lines of a logs snapshot for services
+// whose logs command can't limit itself. `aws logs tail` (Lambda, ECS) has no
+// line limit, so -n was ignored there; gcloud and az limit server-side and are
+// returned as they are. lines <= 0 means no limit.
+func LimitLogLines(svc serviceinfo.ServiceInfo, logs string, lines int) string {
+	if lines <= 0 || !tailsCloudWatch(svc) {
+		return logs
+	}
+
+	trimmed := strings.TrimRight(logs, "\n")
+	if trimmed == "" {
+		return logs
+	}
+
+	all := strings.Split(trimmed, "\n")
+	if len(all) <= lines {
+		return logs
+	}
+
+	return strings.Join(all[len(all)-lines:], "\n") + "\n"
+}
+
+// tailsCloudWatch reports whether GenerateLogsCommand reads the service's
+// logs with `aws logs tail`.
+func tailsCloudWatch(svc serviceinfo.ServiceInfo) bool {
+	switch svc.Type {
+	case "aws-lambda", "aws-lambda-image", "aws-lambda-sam", "aws-ecs":
+		return true
+	case "gcp-cloud-run", "gcp-cloud-run-job", "gcp-mig-container", "azure-container-apps", "cloudflare-pages":
+		return false
+	default:
+		return svc.Provider == "aws"
+	}
+}
+
 // ParseStatusResponse parses provider-specific JSON output into a ServiceStatus.
 func ParseStatusResponse(jsonOutput string, svc serviceinfo.ServiceInfo) ServiceStatus {
 	switch svc.Type {
