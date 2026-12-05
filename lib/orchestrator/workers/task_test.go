@@ -51,7 +51,7 @@ func TestNewTaskInfo(t *testing.T) {
 			debug:           false,
 			retries:         0,
 			expectedTimeout: 300, // default
-			expectedRetries: 3,   // default
+			expectedRetries: 0,   // zero means no retries
 		},
 		{
 			name:            "nil envVars and buildFlags",

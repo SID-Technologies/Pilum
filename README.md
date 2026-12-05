@@ -666,7 +666,7 @@ Map the schema URL to `pilum.yaml` files in **Settings > Languages & Frameworks 
 | `--dry-run` | `-D` | `false` | Preview commands without executing |
 | `--debug` | `-d` | `false` | Enable debug logging |
 | `--timeout` | `-T` | `60` | Step timeout in seconds. A recipe step's `timeout:` replaces the default. Passing `-T` sets steps without one, and raises a recipe step's timeout but never lowers it |
-| `--retries` | `-r` | `3` | Number of retries on failure |
+| `--retries` | `-r` | `0` | Retries for each step, overriding `default_retries`; steps that pin `retries` (waits, job runs) ignore it |
 | `--max-workers` | | `0` (auto) | Parallel workers. Auto: build steps use CPUs ÷ `resources.cpu` (default 2), capped by memory and sized from the Docker VM for docker steps; push/deploy steps use up to 16 |
 | `--only-tags` | | | Only run steps with these tags |
 | `--exclude-tags` | | | Exclude steps with these tags |

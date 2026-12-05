@@ -131,7 +131,8 @@ provider: homebrew
 | `command` | Explicit shell command (optional - overrides handler) |
 | `execution_mode` | `root` (project root) or `service_dir` (service directory) |
 | `timeout` | Max execution time in seconds |
-| `retries` | Number of retry attempts on failure |
+| `retries` | Retries on failure, pinned: beats `--retries`. Use `retries: 0` for steps that must not run twice (rollout waits, job runs) |
+| `default_retries` | Retries on failure unless `--retries` is given. Use it for idempotent network steps (push, login, deploy) |
 | `env_vars` | Environment variables for this step |
 | `tags` | Labels for filtering steps |
 

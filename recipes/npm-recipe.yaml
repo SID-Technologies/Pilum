@@ -29,6 +29,7 @@ steps:
   - name: install dependencies
     execution_mode: service_dir
     timeout: 120
+    default_retries: 2
     tags:
       - build
 

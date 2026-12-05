@@ -318,7 +318,7 @@ func TestPipelineExecuteTaskWithStepRetries(t *testing.T) {
 		Command:       []string{"echo", "test"},
 		ExecutionMode: "root",
 		Timeout:       5,
-		Retries:       2, // Step-specific retries
+		Retries:       new(2), // Step-specific retries
 	}
 
 	pipeline := NewPipeline(nil, nil, types.PipelineOptions{Tag: "v1.0.0", Timeout: 10, Retries: 1})
@@ -482,10 +482,13 @@ func TestStepRetries(t *testing.T) {
 		opts types.PipelineOptions
 		want int
 	}{
-		{name: "flag default", opts: types.PipelineOptions{Retries: 3}, want: 3},
-		{name: "default_retries beats the flag default", step: recipe.Step{DefaultRetries: 2}, opts: types.PipelineOptions{Retries: 3}, want: 2},
+		{name: "nothing set: no retries", want: 0},
+		{name: "--retries applies to a step with no setting", opts: types.PipelineOptions{Retries: 3, RetriesSet: true}, want: 3},
+		{name: "default_retries beats the flag default", step: recipe.Step{DefaultRetries: 2}, want: 2},
 		{name: "--retries beats default_retries", step: recipe.Step{DefaultRetries: 2}, opts: types.PipelineOptions{Retries: 5, RetriesSet: true}, want: 5},
-		{name: "step retries beat --retries", step: recipe.Step{Retries: 1, DefaultRetries: 2}, opts: types.PipelineOptions{Retries: 5, RetriesSet: true}, want: 1},
+		{name: "step retries beat --retries", step: recipe.Step{Retries: new(1), DefaultRetries: 2}, opts: types.PipelineOptions{Retries: 5, RetriesSet: true}, want: 1},
+		{name: "retries: 0 beats --retries", step: recipe.Step{Retries: new(0)}, opts: types.PipelineOptions{Retries: 5, RetriesSet: true}, want: 0},
+		{name: "retries: 0 beats default_retries", step: recipe.Step{Retries: new(0), DefaultRetries: 2}, want: 0},
 	}
 
 	for _, tt := range tests {

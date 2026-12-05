@@ -97,6 +97,7 @@ steps:
   - name: publish to registry
     execution_mode: root
     timeout: 120
+    default_retries: 2
     tags:
       - push
 
@@ -110,6 +111,8 @@ steps:
   - name: execute job
     execution_mode: root
     timeout: 600
+    # Never re-run a job: it may not be safe to repeat (migrations). Task retries are job.max_retries.
+    retries: 0
     tags:
       - execute
     # Only runs if job.execute_on_deploy is true or --execute flag is passed

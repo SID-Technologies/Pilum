@@ -16,6 +16,10 @@ import (
 	"github.com/spf13/viper"
 )
 
+// queryRetries is how often status and logs retry a read-only query that
+// fails, e.g. on a network blip. Reads are safe to repeat.
+const queryRetries = 3
+
 func LogsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "logs <service>",
@@ -101,7 +105,7 @@ func runLogs(serviceName string) (any, error) {
 		nil,
 		timeout,
 		debug,
-		0,
+		queryRetries,
 	)
 
 	logOutput, captureErr := workers.CaptureWorker(taskInfo)

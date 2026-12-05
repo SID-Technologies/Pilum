@@ -115,6 +115,7 @@ steps:
   - name: publish to registry
     execution_mode: root
     timeout: 120
+    default_retries: 2
     tags:
       - push
 
@@ -132,5 +133,7 @@ steps:
   - name: wait for ecs deployment
     execution_mode: root
     timeout: 900
+    # A failed or rolled-back rollout will not succeed on a retry, and a retry restarts the wait.
+    retries: 0
     tags:
       - deploy

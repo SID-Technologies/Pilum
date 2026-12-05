@@ -381,9 +381,7 @@ func (p *Pipeline) warmTask(g *warmGroup, dir string) *workers.TaskInfo {
 	if dir != "" {
 		mode = "service_dir"
 	}
-	task := workers.NewTaskInfo(g.cmd, dir, g.label(), mode, g.env, nil, g.timeout, p.options.Debug, 0)
 	// A failed warm leaves nothing for a retry to fix that the builds won't
-	// also hit, and NewTaskInfo turns 0 into its default of 3.
-	task.Retries = 0
-	return task
+	// also hit, so it gets none.
+	return workers.NewTaskInfo(g.cmd, dir, g.label(), mode, g.env, nil, g.timeout, p.options.Debug, 0)
 }
