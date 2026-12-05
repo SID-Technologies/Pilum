@@ -18,6 +18,13 @@ type Revision struct {
 	// Failed is true when a Pilum deploy of this revision failed or was
 	// rolled back (tagged pilum:rollout=failed).
 	Failed bool
+	// Unused is true when Pilum registered this revision but the service
+	// update failed, so it never ran (tagged pilum:rollout=unused).
+	Unused bool
+	// Fingerprint identifies the definition itself, without the fields ECS
+	// fills in on registering: two revisions with the same fingerprint run
+	// the same thing. "" when it couldn't be computed.
+	Fingerprint string
 }
 
 // RolloutError is a deployment that failed or was rolled back, as opposed
@@ -98,11 +105,36 @@ func ParseRevision(describedJSON string) (Revision, error) {
 		rev.Containers = append(rev.Containers, c.Name)
 	}
 	for _, tag := range described.Tags {
-		if tag.Key == aws.FailedRolloutTag && tag.Value == aws.FailedRolloutValue {
-			rev.Failed = true
+		if tag.Key != aws.FailedRolloutTag {
+			continue
 		}
+		rev.Failed = tag.Value == aws.FailedRolloutValue
+		rev.Unused = tag.Value == aws.UnusedRolloutValue
 	}
+	rev.Fingerprint = fingerprint(describedJSON)
 	return rev, nil
+}
+
+// fingerprint is describe-task-definition output's definition as canonical
+// JSON, without the read-only fields and with environment and secrets in
+// name order: what sameDefinition compares. "" if the JSON can't be read.
+func fingerprint(describedJSON string) string {
+	var described struct {
+		TaskDefinition map[string]any `json:"taskDefinition"`
+	}
+	err := json.Unmarshal([]byte(describedJSON), &described)
+	if err != nil || described.TaskDefinition == nil {
+		return ""
+	}
+	def := described.TaskDefinition
+	for _, field := range readOnlyFields {
+		delete(def, field)
+	}
+	data, err := json.Marshal(normalize(def))
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 // RevisionNumber returns the revision number in a task definition ARN or

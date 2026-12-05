@@ -102,5 +102,41 @@ func TestPlanECSNothingEarlier(t *testing.T) {
 	responses := ecsResponses()
 	responses["list-task-definitions"] = `{"taskDefinitionArns": ["` + ecsTD + `api:43", "` + ecsTD + `api:42"]}`
 	_, err := NewPlan(ecsRollbackService(), "", fakeRunner(responses))
-	require.ErrorContains(t, err, "no earlier revision of api than api:43 to roll back to (failed rollouts are skipped)")
+	require.ErrorContains(t, err, "no earlier revision of api than api:43 to roll back to "+
+		"(failed rollouts, revisions that never ran and copies of the running one are skipped)")
+}
+
+func ecsTaggedRevisionJSON(rev int, image, tag string) string {
+	return fmt.Sprintf(`{"taskDefinition": {"taskDefinitionArn": "%sapi:%d", "revision": %d,
+	  "containerDefinitions": [{"name": "envoy", "image": "envoy:1"}, {"name": "api", "image": %q}]},
+	  "tags": [{"key": "pilum:rollout", "value": %q}]}`, ecsTD, rev, rev, image, tag)
+}
+
+// A revision registered by a deploy whose service update failed never ran,
+// so rollback skips it; one later deployed after all (tag "deployed") counts.
+func TestPlanECSSkipsUnusedRevisions(t *testing.T) {
+	t.Parallel()
+
+	responses := ecsResponses()
+	responses["task-definition/api:42 "] = ecsTaggedRevisionJSON(42, "repo/api:v3", "unused")
+	plan, err := NewPlan(ecsRollbackService(), "", fakeRunner(responses))
+	require.NoError(t, err)
+	require.Equal(t, "api:41", plan.To)
+
+	responses["task-definition/api:42 "] = ecsTaggedRevisionJSON(42, "repo/api:v3", "deployed")
+	plan, err = NewPlan(ecsRollbackService(), "", fakeRunner(responses))
+	require.NoError(t, err)
+	require.Equal(t, "api:42", plan.To)
+}
+
+// Rolling back to a copy of the running definition (left by retries in
+// older Pilum versions) would change nothing, so it's skipped.
+func TestPlanECSSkipsCopiesOfTheRunningRevision(t *testing.T) {
+	t.Parallel()
+
+	responses := ecsResponses()
+	responses["task-definition/api:42 "] = ecsRevisionJSON(42, "repo/api:v4", false) // same as api:43
+	plan, err := NewPlan(ecsRollbackService(), "", fakeRunner(responses))
+	require.NoError(t, err)
+	require.Equal(t, "api:41", plan.To)
 }

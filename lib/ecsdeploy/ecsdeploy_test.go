@@ -83,11 +83,15 @@ func deployment(status, td string, running int, rollout string) string {
 // fakeAWS answers aws ecs commands by subcommand and records them.
 type fakeAWS struct {
 	responses map[string][]string // subcommand -> answers, last one repeats
+	errs      map[string]error    // subcommand -> error
 	calls     [][]string
 }
 
 func (f *fakeAWS) run(cmd []string) (string, error) {
 	f.calls = append(f.calls, cmd)
+	if err, ok := f.errs[cmd[2]]; ok {
+		return "", err
+	}
 	key := cmd[2]
 	if key == "describe-task-definition" {
 		key += " " + cmd[4]
@@ -302,6 +306,58 @@ func TestDeployReusesRevisionRegisteredByAFailedAttempt(t *testing.T) {
 	update := fake.called("update-service")
 	require.Len(t, update, 1)
 	require.Contains(t, strings.Join(update[0], " "), "--task-definition "+tdV42)
+}
+
+// withRolloutTag adds a pilum:rollout tag to describe-task-definition output.
+func withRolloutTag(described, value string) string {
+	trimmed := strings.TrimSuffix(strings.TrimSpace(described), "}")
+	return trimmed + `, "tags": [{"key": "pilum:rollout", "value": "` + value + `"}]}`
+}
+
+// A registered revision whose service update fails never ran: it's tagged
+// unused so rollback skips it.
+func TestDeployTagsRevisionUnusedWhenUpdateFails(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeAWS{
+		responses: map[string][]string{
+			"describe-services":                 {serviceFixture(deployment("PRIMARY", tdV41, 2, "COMPLETED"))},
+			"describe-task-definition " + tdV41: {taskDefinitionFixture(tdV41, v1Image)},
+			"list-task-definitions":             {`{"taskDefinitionArns": ["` + tdV41 + `"]}`},
+			"register-task-definition":          {`{"taskDefinition": {"taskDefinitionArn": "` + tdV42 + `"}}`},
+			"tag-resource":                      {`{}`},
+		},
+		errs: map[string]error{"update-service": fmt.Errorf("ThrottlingException: Rate exceeded")},
+	}
+
+	_, err := ecsdeploy.Deploy(request(), fake.run)
+	require.ErrorContains(t, err, "updating service api")
+	tags := fake.called("tag-resource")
+	require.Len(t, tags, 1)
+	require.Contains(t, strings.Join(tags[0], " "), "--resource-arn "+tdV42+" --tags key=pilum:rollout,value=unused")
+}
+
+// Reusing a revision tagged unused, once the update works, retags it
+// deployed so rollback may pick it again.
+func TestDeployRetagsReusedUnusedRevision(t *testing.T) {
+	t.Parallel()
+
+	fake := &fakeAWS{responses: map[string][]string{
+		"describe-services":                 {serviceFixture(deployment("PRIMARY", tdV41, 2, "COMPLETED"))},
+		"describe-task-definition " + tdV41: {taskDefinitionFixture(tdV41, v1Image)},
+		"list-task-definitions":             {`{"taskDefinitionArns": ["` + tdV42 + `", "` + tdV41 + `"]}`},
+		"describe-task-definition " + tdV42: {withRolloutTag(taskDefinitionFixture(tdV42, v2Image), "unused")},
+		"update-service":                    {`{"service": {}}`},
+		"tag-resource":                      {`{}`},
+	}}
+
+	result, err := ecsdeploy.Deploy(request(), fake.run)
+	require.NoError(t, err)
+	require.Equal(t, tdV42, result.TaskDefinition)
+	require.Empty(t, fake.called("register-task-definition"))
+	tags := fake.called("tag-resource")
+	require.Len(t, tags, 1)
+	require.Contains(t, strings.Join(tags[0], " "), "--resource-arn "+tdV42+" --tags key=pilum:rollout,value=deployed")
 }
 
 func TestDeployRegistersWhenLatestRevisionDiffers(t *testing.T) {
