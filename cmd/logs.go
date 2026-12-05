@@ -113,6 +113,7 @@ func runLogs(serviceName string) (any, error) {
 		return nil, captureErr
 	}
 
+	logOutput = query.RenderLogs(svc, logOutput)
 	fmt.Print(logOutput)
 
 	// Return structured data for JSON mode
