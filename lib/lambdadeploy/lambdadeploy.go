@@ -18,6 +18,7 @@ import (
 
 	"github.com/sid-technologies/pilum/ingredients/aws"
 	"github.com/sid-technologies/pilum/lib/errors"
+	"github.com/sid-technologies/pilum/lib/output"
 )
 
 // maxDirectUpload is the largest zip update-function-code takes inline.
@@ -85,7 +86,7 @@ func Deploy(req Request, run Runner, clock Clock) (Result, error) {
 		return Result{}, errors.New("function, alias and one of image or zip are required")
 	}
 
-	current, err := ready(req, run, clock)
+	current, err := ready(req, run, clock, beforeUpdate)
 	if err != nil {
 		return Result{}, err
 	}
@@ -113,7 +114,7 @@ func Deploy(req Request, run Runner, clock Clock) (Result, error) {
 	if err != nil {
 		return Result{}, errors.Wrap(err, "updating the code of %s", req.Function)
 	}
-	updated, err := ready(req, run, clock)
+	updated, err := ready(req, run, clock, afterUpdate)
 	if err != nil {
 		return Result{}, err
 	}
@@ -126,7 +127,7 @@ func Deploy(req Request, run Runner, clock Clock) (Result, error) {
 		if err != nil {
 			return Result{}, errors.Wrap(err, "updating the configuration of %s", req.Function)
 		}
-		updated, err = ready(req, run, clock)
+		updated, err = ready(req, run, clock, afterUpdate)
 		if err != nil {
 			return Result{}, err
 		}
@@ -231,10 +232,25 @@ func environmentJSON(pairs []string) string {
 	return string(data)
 }
 
-// ready waits until the function has no update in progress, and fails if
-// the last one failed. Lambda rejects an update while another is running,
-// and runs a new one asynchronously, so each step waits for the one before.
-func ready(req Request, run Runner, clock Clock) (function, error) {
+// phase says whose update ready is waiting on.
+type phase int
+
+const (
+	// beforeUpdate: the last update is someone else's, or an earlier
+	// deploy's. If it failed, deploying over it is how the function gets
+	// repaired, so it doesn't stop this deploy.
+	beforeUpdate phase = iota
+	// afterUpdate: the update is this deploy's own; if it failed, so did
+	// the deploy.
+	afterUpdate
+)
+
+// ready waits until the function has no update in progress. Lambda rejects
+// an update while another is running, and runs a new one asynchronously, so
+// each step waits for the one before. After this deploy's own update, a
+// failed update fails the deploy; before it, a failed update is only
+// reported, since Lambda accepts updates to such a function.
+func ready(req Request, run Runner, clock Clock, when phase) (function, error) {
 	deadline := clock.Now().Add(req.WaitTimeout)
 	for {
 		described, err := run(aws.GetFunctionConfigurationCommand(req.Target, req.Function, ""))
@@ -249,6 +265,9 @@ func ready(req Request, run Runner, clock Clock) (function, error) {
 		}
 
 		switch {
+		case fn.LastUpdateStatus == "Failed" && when == beforeUpdate:
+			output.Warning("the last update of %s failed (%s); deploying over it", req.Function, fn.LastUpdateStatusReason)
+			return fn, nil
 		case fn.LastUpdateStatus == "Failed":
 			return function{}, errors.New("update of %s failed: %s", req.Function, fn.LastUpdateStatusReason)
 		case fn.State == "Failed":
