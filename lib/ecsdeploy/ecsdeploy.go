@@ -85,14 +85,16 @@ func Deploy(req Request, run Runner) (Result, error) {
 		return Result{}, errors.Wrap(err, "task definition %s", svc.TaskDefinition)
 	}
 
+	reusedUnused := false
 	if changed {
 		// A rerun after a register that succeeded and an update that didn't:
 		// the service still runs the old revision, but the family's newest
 		// one is already what this deploy would register.
-		latest := latestMatching(req.Target, svc.TaskDefinition, input, run)
+		latest, unused := latestMatching(req.Target, svc.TaskDefinition, input, run)
 		if latest != "" {
 			result.TaskDefinition = latest
 			changed = false
+			reusedUnused = unused
 		}
 	}
 
@@ -113,7 +115,17 @@ func Deploy(req Request, run Runner) (Result, error) {
 	// the register succeeded and the update didn't.
 	_, err = run(aws.UpdateECSServiceCommand(req.Target, req.Cluster, req.Service, result.TaskDefinition, req.DesiredCount))
 	if err != nil {
+		if result.Registered {
+			// The new revision never ran. Tag it so rollback doesn't pick
+			// it; best effort, the deploy has failed either way. A retry
+			// still reuses it (latestMatching).
+			_, _ = run(aws.TagRolloutCommand(req.Target, result.TaskDefinition, aws.UnusedRolloutValue))
+		}
 		return Result{}, errors.Wrap(err, "updating service %s", req.Service)
+	}
+	if reusedUnused {
+		// It runs now: rollback may pick it again. Best effort.
+		_, _ = run(aws.TagRolloutCommand(req.Target, result.TaskDefinition, aws.DeployedRolloutValue))
 	}
 	return result, nil
 }
@@ -123,29 +135,29 @@ func Deploy(req Request, run Runner) (Result, error) {
 // marked failed isn't reused: rollback skips those, and the tag would stay
 // on it after a rollout that works. Failing to look is not an error: Deploy
 // then registers, as it did before this check existed.
-func latestMatching(target aws.Target, current, input string, run Runner) string {
+func latestMatching(target aws.Target, current, input string, run Runner) (string, bool) {
 	family, _, _ := strings.Cut(Family(current), ":")
 	arns, err := Revisions(target, family, run)
 	if err != nil || len(arns) == 0 {
-		return ""
+		return "", false
 	}
 	latest := arns[0]
 	if latest == current || RevisionNumber(latest) <= RevisionNumber(current) {
-		return ""
+		return "", false
 	}
 	described, err := run(aws.DescribeTaskDefinitionCommand(target, latest))
 	if err != nil {
-		return ""
+		return "", false
 	}
 	rev, err := ParseRevision(described)
 	if err != nil || rev.Failed {
-		return ""
+		return "", false
 	}
 	same, err := sameDefinition(described, input)
 	if err != nil || !same {
-		return ""
+		return "", false
 	}
-	return latest
+	return latest, rev.Unused
 }
 
 // sameDefinition reports whether describe-task-definition output is the

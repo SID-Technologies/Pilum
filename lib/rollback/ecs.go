@@ -33,16 +33,20 @@ func planECS(plan *Plan, svc serviceinfo.ServiceInfo, to string, run Runner) err
 		return err
 	}
 	family, _, _ := strings.Cut(ecsdeploy.Family(current.TaskDefinition), ":")
-	currentNumber := ecsdeploy.RevisionNumber(current.TaskDefinition)
 
 	arns, err := ecsdeploy.Revisions(target, family, ecsdeploy.Runner(run))
 	if err != nil {
 		return err
 	}
-
-	rev, err := selectECSRevision(arns, family, currentNumber, to, func(arn string) (ecsdeploy.Revision, error) {
+	describe := func(arn string) (ecsdeploy.Revision, error) {
 		return ecsdeploy.DescribeRevision(target, arn, ecsdeploy.Runner(run))
-	})
+	}
+	running, err := describe(current.TaskDefinition)
+	if err != nil {
+		return err
+	}
+
+	rev, err := selectECSRevision(arns, family, running, to, describe)
 	if err != nil {
 		return errors.Wrap(err, "%s", svc.DisplayName())
 	}
@@ -60,10 +64,13 @@ func planECS(plan *Plan, svc serviceinfo.ServiceInfo, to string, run Runner) err
 }
 
 // selectECSRevision picks the rollback target from a family's revisions,
-// newest first.
-func selectECSRevision(arns []string, family string, current int, to string,
+// newest first: the newest one before running that failed no rollout, did
+// run (wasn't left unused by a failed update) and isn't the same definition
+// as running (rolling back to it would change nothing).
+func selectECSRevision(arns []string, family string, running ecsdeploy.Revision, to string,
 	describe func(string) (ecsdeploy.Revision, error),
 ) (ecsdeploy.Revision, error) {
+	current := running.Number
 	if to != "" {
 		return explicitECSRevision(arns, family, current, to, describe)
 	}
@@ -81,11 +88,13 @@ func selectECSRevision(arns []string, family string, current int, to string,
 		if err != nil {
 			return ecsdeploy.Revision{}, err
 		}
-		if !rev.Failed {
+		identical := rev.Fingerprint != "" && rev.Fingerprint == running.Fingerprint
+		if !rev.Failed && !rev.Unused && !identical {
 			return rev, nil
 		}
 	}
-	return ecsdeploy.Revision{}, errors.New("no earlier revision of %s than %s:%d to roll back to (failed rollouts are skipped)",
+	return ecsdeploy.Revision{}, errors.New("no earlier revision of %s than %s:%d to roll back to "+
+		"(failed rollouts, revisions that never ran and copies of the running one are skipped)",
 		family, family, current)
 }
 

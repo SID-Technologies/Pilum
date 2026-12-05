@@ -156,11 +156,20 @@ func GenerateECSLogsCommand(svc serviceinfo.ServiceInfo, follow bool) []string {
 }
 
 // FailedRolloutTag marks a task definition revision whose rollout failed,
-// so `pilum rollback` never picks it.
+// or that was registered but never deployed, so `pilum rollback` never
+// picks it.
 const FailedRolloutTag = "pilum:rollout"
 
 // FailedRolloutValue is FailedRolloutTag's value on a failed revision.
 const FailedRolloutValue = "failed"
+
+// UnusedRolloutValue is FailedRolloutTag's value on a revision Pilum
+// registered but couldn't point the service at (the update failed).
+const UnusedRolloutValue = "unused"
+
+// DeployedRolloutValue replaces UnusedRolloutValue once a later deploy
+// points the service at that revision after all.
+const DeployedRolloutValue = "deployed"
 
 // ListTaskDefinitionsCommand lists a family's active revisions, newest
 // first. --family-prefix also matches longer family names (api matches
@@ -173,7 +182,12 @@ func ListTaskDefinitionsCommand(target Target, family string) []string {
 
 // TagFailedRolloutCommand marks a revision as one whose rollout failed.
 func TagFailedRolloutCommand(target Target, taskDefinition string) []string {
+	return TagRolloutCommand(target, taskDefinition, FailedRolloutValue)
+}
+
+// TagRolloutCommand sets a revision's FailedRolloutTag to value.
+func TagRolloutCommand(target Target, taskDefinition, value string) []string {
 	cmd := []string{"aws", "ecs", "tag-resource", "--resource-arn", taskDefinition,
-		"--tags", "key=" + FailedRolloutTag + ",value=" + FailedRolloutValue}
+		"--tags", "key=" + FailedRolloutTag + ",value=" + value}
 	return append(cmd, target.Flags()...)
 }
