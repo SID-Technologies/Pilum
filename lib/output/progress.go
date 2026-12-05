@@ -27,11 +27,12 @@ func NewProgressBar(total int, width int) *ProgressBar {
 	return &ProgressBar{
 		total:  total,
 		width:  width,
-		ciMode: isCI(),
+		ciMode: isCI() || !canAnimate(),
 	}
 }
 
-// isCI returns true if running in a CI environment.
+// isCI returns true if running in a CI environment. CI logs aren't
+// terminals, but some CI runners attach a pseudo-terminal anyway.
 func isCI() bool {
 	ciVars := []string{"CI", "GITHUB_ACTIONS", "GITLAB_CI", "CIRCLECI", "JENKINS_URL", "BUILDKITE"}
 	for _, v := range ciVars {
@@ -88,7 +89,7 @@ func (p *ProgressBar) render() {
 	if p.ciMode {
 		// In CI, just print progress updates on new lines
 		percent := float64(p.current) / float64(p.total) * 100
-		fmt.Printf("  Progress: %d/%d (%.0f%%) %s\n", p.current, p.total, percent, p.message)
+		Printf("  Progress: %d/%d (%.0f%%) %s\n", p.current, p.total, percent, p.message)
 		return
 	}
 
@@ -99,7 +100,7 @@ func (p *ProgressBar) render() {
 	bar := strings.Repeat("█", filled) + strings.Repeat("░", empty)
 
 	// Clear line and render
-	fmt.Printf("\r\033[K  %s%s%s %s%3.0f%%%s %s%s%s",
+	Printf("\r\033[K  %s%s%s %s%3.0f%%%s %s%s%s",
 		Primary, bar, Reset,
 		Muted, percent, Reset,
 		Muted, p.message, Reset)
@@ -108,12 +109,12 @@ func (p *ProgressBar) render() {
 // renderFinal renders the completed state with a newline.
 func (p *ProgressBar) renderFinal() {
 	if p.ciMode {
-		fmt.Printf("  %s%s%s %s\n", SuccessColor, SymbolSuccess, Reset, p.message)
+		Printf("  %s%s%s %s\n", SuccessColor, SymbolSuccess, Reset, p.message)
 		return
 	}
 
 	bar := strings.Repeat("█", p.width)
-	fmt.Printf("\r\033[K  %s%s%s %s100%%%s %s%s%s\n",
+	Printf("\r\033[K  %s%s%s %s100%%%s %s%s%s\n",
 		SuccessColor, bar, Reset,
 		Muted, Reset,
 		SuccessColor, p.message, Reset)
@@ -131,7 +132,7 @@ type StepProgress struct {
 func NewStepProgress(total int) *StepProgress {
 	return &StepProgress{
 		total:  total,
-		ciMode: isCI(),
+		ciMode: isCI() || !canAnimate(),
 	}
 }
 
@@ -152,11 +153,11 @@ func (s *StepProgress) render(stepName string) {
 	indicator := fmt.Sprintf("[%s%s]", filled, empty)
 
 	if s.ciMode {
-		fmt.Printf("  Step %d/%d %s %s\n", s.current, s.total, indicator, stepName)
+		Printf("  Step %d/%d %s %s\n", s.current, s.total, indicator, stepName)
 		return
 	}
 
-	fmt.Printf("  %s%d/%d%s %s%s%s %s\n",
+	Printf("  %s%d/%d%s %s%s%s %s\n",
 		Primary, s.current, s.total, Reset,
 		Muted, indicator, Reset,
 		stepName)
@@ -169,11 +170,11 @@ func (s *StepProgress) Complete() {
 
 	indicator := strings.Repeat("■", s.total)
 	if s.ciMode {
-		fmt.Printf("  %s Complete [%s]\n", SymbolSuccess, indicator)
+		Printf("  %s Complete [%s]\n", SymbolSuccess, indicator)
 		return
 	}
 
-	fmt.Printf("  %s%s%s Complete %s[%s]%s\n",
+	Printf("  %s%s%s Complete %s[%s]%s\n",
 		SuccessColor, SymbolSuccess, Reset,
 		Muted, indicator, Reset)
 }

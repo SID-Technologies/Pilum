@@ -2,7 +2,6 @@ package output
 
 import (
 	"fmt"
-	"os"
 	"strings"
 )
 
@@ -42,20 +41,9 @@ func colorGradient(text string) string {
 	return strings.Join(coloredLines, "\n")
 }
 
-func supportsColor() bool {
-	_, exists := os.LookupEnv("TERM")
-	result := exists && os.Getenv("TERM") != "dumb"
-
-	if _, exists := os.LookupEnv("NO_COLOR"); exists {
-		result = false
-	}
-
-	return result
-}
-
 func PrintBanner(version string) string {
 	var text string
-	if !supportsColor() {
+	if !ColorEnabled() {
 		text = fmt.Sprintf("%s\nVersion: %s\n", banner, version)
 		return text
 	}

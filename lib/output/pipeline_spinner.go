@@ -33,8 +33,11 @@ type SpinnerManager struct {
 	stop     chan struct{}
 	stopped  bool
 	wg       sync.WaitGroup
-	ciMode   bool // true when running in CI - disables animation
-	drawn    int  // terminal rows the live block currently occupies
+	// static disables the animation: stdout isn't a terminal (a pipe, a CI
+	// log), or output is verbose, quiet or JSON. Each spinner then prints
+	// one line when it completes, and no cursor movement is ever written.
+	static bool
+	drawn  int // terminal rows the live block currently occupies
 }
 
 type serviceSpinner struct {
@@ -48,21 +51,26 @@ type serviceSpinner struct {
 	note     string // shown after the duration of a success, e.g. "already cached"
 }
 
-// NewSpinnerManager creates a new spinner manager.
+// NewSpinnerManager creates a new spinner manager. It animates only on an
+// interactive terminal in normal mode.
 func NewSpinnerManager() *SpinnerManager {
-	// Disable spinners in CI, verbose, quiet, or JSON mode
-	disableSpinners := isCI() || IsVerbose() || IsQuiet() || IsJSON()
+	animate := canAnimate() && !isCI() && GetMode() == ModeNormal
+	return newSpinnerManager(animate)
+}
+
+// newSpinnerManager creates a spinner manager that animates or not, so tests
+// can choose without a terminal.
+func newSpinnerManager(animate bool) *SpinnerManager {
 	return &SpinnerManager{
 		spinners: make(map[string]*serviceSpinner),
 		stop:     make(chan struct{}),
-		ciMode:   disableSpinners,
+		static:   !animate,
 	}
 }
 
 // Start begins the spinner animation loop.
 func (sm *SpinnerManager) Start() {
-	// In CI mode, don't start the animation loop
-	if sm.ciMode {
+	if sm.static {
 		return
 	}
 
@@ -114,16 +122,12 @@ func (sm *SpinnerManager) AddSpinner(serviceName, stepName string, maxNameLen in
 	sm.spinners[serviceName] = s
 	sm.order = append(sm.order, serviceName)
 
-	// In CI mode, print a static "running" indicator
-	if sm.ciMode {
-		fmt.Printf("  %s%s%s %s %s%s%s\n",
-			colorWarning, symbolRunning, colorReset,
-			padded,
-			colorMuted, stepName, colorReset)
+	// Without animation each spinner prints once, when it completes.
+	if sm.static {
 		return
 	}
 
-	fmt.Print(sm.line(s, false, terminalColumns()))
+	write(os.Stdout, sm.line(s, false, terminalColumns()))
 	sm.drawn++
 }
 
@@ -137,6 +141,7 @@ func (sm *SpinnerManager) Complete(serviceName string, success bool, duration ti
 		s.success = success
 		s.duration = duration
 		s.err = err
+		sm.printStatic(s)
 	}
 }
 
@@ -150,6 +155,42 @@ func (sm *SpinnerManager) CompleteWithNote(serviceName string, duration time.Dur
 		s.success = true
 		s.duration = duration
 		s.note = note
+		sm.printStatic(s)
+	}
+}
+
+// printStatic prints a completed spinner's one line when not animating. In
+// JSON mode stdout carries only the JSON document, so nothing is printed.
+// The full error is fine here: nothing is redrawn over it. Callers hold sm.mu.
+func (sm *SpinnerManager) printStatic(s *serviceSpinner) {
+	if !sm.static || IsJSON() {
+		return
+	}
+	write(os.Stdout, staticLine(s))
+}
+
+// staticLine renders a spinner's state as a plain log line.
+func staticLine(s *serviceSpinner) string {
+	switch {
+	case s.done && s.success:
+		return fmt.Sprintf("  %s%s%s %s %s%s%s\n",
+			colorSuccess, symbolSuccess, colorReset,
+			s.name,
+			colorMuted, s.doneText(), colorReset)
+	case s.done:
+		errMsg := ""
+		if s.err != nil {
+			errMsg = s.err.Error()
+		}
+		return fmt.Sprintf("  %s%s%s %s %sfailed: %s%s\n",
+			colorError, symbolFailure, colorReset,
+			s.name,
+			colorError, errMsg, colorReset)
+	default:
+		return fmt.Sprintf("  %s%s%s %s %s(interrupted)%s\n",
+			colorWarning, symbolRunning, colorReset,
+			s.name,
+			colorMuted, colorReset)
 	}
 }
 
@@ -174,7 +215,7 @@ func (sm *SpinnerManager) render() {
 			s.frame = (s.frame + 1) % len(spinnerFrames)
 		}
 	}
-	fmt.Print(sm.clearSeq() + sm.frame(false))
+	write(os.Stdout, sm.clearSeq()+sm.frame(false))
 	sm.drawn = len(sm.order)
 }
 
@@ -183,9 +224,9 @@ func (sm *SpinnerManager) printAbove(w io.Writer, s string) {
 	sm.mu.Lock()
 	defer sm.mu.Unlock()
 
-	fmt.Print(sm.clearSeq())
-	_, _ = fmt.Fprint(w, s)
-	fmt.Print(sm.frame(false))
+	write(os.Stdout, sm.clearSeq())
+	write(w, s)
+	write(os.Stdout, sm.frame(false))
 	sm.drawn = len(sm.order)
 }
 
@@ -199,36 +240,19 @@ func (sm *SpinnerManager) RenderFinal() {
 		return
 	}
 
-	// In CI mode, just print completion status (no cursor manipulation).
-	// Nothing is redrawn afterwards, so the full multi-line error is fine here.
-	if sm.ciMode {
+	// Without animation, completed spinners already printed their line; only
+	// the ones that never finished are left to report.
+	if sm.static {
 		for _, key := range sm.order {
 			s := sm.spinners[key]
-			if s.success {
-				fmt.Printf("  %s%s%s %s %s%s%s\n",
-					colorSuccess, symbolSuccess, colorReset,
-					s.name,
-					colorMuted, s.doneText(), colorReset)
-			} else if s.done {
-				errMsg := ""
-				if s.err != nil {
-					errMsg = s.err.Error()
-				}
-				fmt.Printf("  %s%s%s %s %sfailed: %s%s\n",
-					colorError, symbolFailure, colorReset,
-					s.name,
-					colorError, errMsg, colorReset)
-			} else {
-				fmt.Printf("  %s%s%s %s %s(interrupted)%s\n",
-					colorWarning, symbolRunning, colorReset,
-					s.name,
-					colorMuted, colorReset)
+			if !s.done && !IsJSON() {
+				write(os.Stdout, staticLine(s))
 			}
 		}
 		return
 	}
 
-	fmt.Print(sm.clearSeq() + sm.frame(true))
+	write(os.Stdout, sm.clearSeq()+sm.frame(true))
 	sm.drawn = 0 // final lines stay on screen; nothing will move over them
 	liveSpinner.CompareAndSwap(sm, nil)
 }
@@ -329,5 +353,5 @@ func emit(w io.Writer, s string) {
 		sm.printAbove(w, s)
 		return
 	}
-	_, _ = fmt.Fprint(w, s)
+	write(w, s)
 }

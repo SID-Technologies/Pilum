@@ -45,7 +45,7 @@ func DisplayConfigs(configs []types.Config) {
 		output = append(output, "")
 	}
 
-	fmt.Println(strings.Join(output, "\n"))
+	Println(strings.Join(output, "\n"))
 }
 
 func formatConfig(config types.Config) []string {

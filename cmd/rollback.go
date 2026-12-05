@@ -263,9 +263,9 @@ func printRollbackPlan(plans []rollback.Plan) {
 	}
 	output.Header("Rollback plan")
 	for _, p := range plans {
-		fmt.Printf("  %-24s %s%s%s → %s\n", p.Service, output.Muted, p.From, output.Reset, p.To)
+		output.Printf("  %-24s %s%s%s → %s\n", p.Service, output.Muted, p.From, output.Reset, p.To)
 		if p.Kind != rollback.KindJob && p.ToImage != "" {
-			fmt.Printf("  %-24s %s%s%s\n", "", output.Muted, p.ToImage, output.Reset)
+			output.Printf("  %-24s %s%s%s\n", "", output.Muted, p.ToImage, output.Reset)
 		}
 	}
 	fmt.Println()
