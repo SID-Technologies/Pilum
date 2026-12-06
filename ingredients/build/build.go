@@ -2,6 +2,7 @@ package build
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/sid-technologies/pilum/ingredients/aws"
@@ -45,11 +46,7 @@ func GenerateBuildCommand(service serviceinfo.ServiceInfo, registry, tag string)
 		return nil, imageName
 	}
 
-	command := buildCmd
-
-	for _, arg := range service.BuildConfig.FlagArgs() {
-		command += " " + arg
-	}
+	command := withFlags(buildCmd, service.BuildConfig.FlagArgs())
 
 	return []string{"/bin/sh", "-c", command}, imageName
 }
@@ -160,11 +157,24 @@ func GenerateBuildCommandString(service serviceinfo.ServiceInfo) string {
 		return ""
 	}
 
-	command := buildCmd
+	return withFlags(buildCmd, service.BuildConfig.FlagArgs())
+}
 
-	for _, arg := range service.BuildConfig.FlagArgs() {
-		command += " " + arg
+// goBuild finds each `go build` or `go install` in a command, at the start or
+// after a separator such as && or ;.
+var goBuild = regexp.MustCompile(`(^|[\s;&|(])(go\s+(?:build|install))(\s|$)`)
+
+// withFlags adds build.flags to cmd. The go tool takes flags only before its
+// packages (anything after them is read as another package), so for Go they
+// go right after each `go build` or `go install`. Other tools, such as cargo,
+// take options anywhere, so the flags are appended.
+func withFlags(cmd string, flags []string) string {
+	if len(flags) == 0 {
+		return cmd
 	}
-
-	return command
+	joined := strings.Join(flags, " ")
+	if goBuild.MatchString(cmd) {
+		return goBuild.ReplaceAllString(cmd, "${1}${2} "+strings.ReplaceAll(joined, "$", "$$")+"${3}")
+	}
+	return cmd + " " + joined
 }

@@ -47,7 +47,7 @@ func TestGenerateBuildCommand(t *testing.T) {
 			},
 			registry:      "",
 			tag:           "v1.0.0",
-			expectedCmd:   []string{"/bin/sh", "-c", "go build -o ./dist/myservice -ldflags='-s -w'"},
+			expectedCmd:   []string{"/bin/sh", "-c", "go build -ldflags='-s -w' -o ./dist/myservice"},
 			expectedImage: "myservice:v1.0.0",
 		},
 		{
@@ -64,7 +64,7 @@ func TestGenerateBuildCommand(t *testing.T) {
 			},
 			registry:      "",
 			tag:           "v1.0.0",
-			expectedCmd:   []string{"/bin/sh", "-c", "go build -o ./dist/myservice -ldflags='-s -w' -gcflags='-N -l'"},
+			expectedCmd:   []string{"/bin/sh", "-c", "go build -ldflags='-s -w' -gcflags='-N -l' -o ./dist/myservice"},
 			expectedImage: "myservice:v1.0.0",
 		},
 		{
@@ -202,7 +202,7 @@ func TestGenerateBuildCommandString(t *testing.T) {
 					},
 				},
 			},
-			expected: "go build -o ./dist/myservice -ldflags='-s -w'",
+			expected: "go build -ldflags='-s -w' -o ./dist/myservice",
 		},
 		{
 			name: "empty build command returns empty string",
@@ -318,4 +318,44 @@ func TestResolveImageNameAWS(t *testing.T) {
 	svc.RegistryName = "123456789012"
 	svc.Config = nil
 	require.Equal(t, "123456789012.dkr.ecr.us-east-1.amazonaws.com/api:v1", build.ResolveImageName(svc, svc.RegistryName, "v1"))
+}
+
+// The go tool reads anything after its packages as another package, so
+// build.flags go right after `go build`. This is the build block from
+// examples/GCP-Cloud-Run/go.yaml.
+func TestBuildFlagsGoBeforeGoPackages(t *testing.T) {
+	t.Parallel()
+
+	flags := []serviceinfo.BuildFlag{{Name: "ldflags", Values: []string{"-s", "-w"}}}
+	cases := []struct {
+		name, lang, cmd, want string
+	}{
+		{"package path", "go", "go build -o ./dist/server ./cmd/server", "go build -ldflags='-s -w' -o ./dist/server ./cmd/server"},
+		{"no package", "go", "go build -o ./dist", "go build -ldflags='-s -w' -o ./dist"},
+		{"after cd", "go", "cd api && go build ./cmd/api", "cd api && go build -ldflags='-s -w' ./cmd/api"},
+		{"two builds", "go", "go build ./a; go install ./b", "go build -ldflags='-s -w' ./a; go install -ldflags='-s -w' ./b"},
+		{"not go", "node", "npm run build", "npm run build -ldflags='-s -w'"},
+		{"cargo", "rust", "cargo build --release", "cargo build --release --ldflags='-s -w'"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			svc := serviceinfo.ServiceInfo{Name: "web", BuildConfig: serviceinfo.BuildConfig{Language: c.lang, Cmd: c.cmd, Flags: flags}}
+			require.Equal(t, c.want, build.GenerateBuildCommandString(svc))
+			cmd, _ := build.GenerateBuildCommand(svc, "", "")
+			require.Equal(t, []string{"/bin/sh", "-c", c.want}, cmd)
+		})
+	}
+}
+
+// A $ in a flag value (a shell variable) is kept, not read as a regexp group.
+func TestBuildFlagsKeepDollarSigns(t *testing.T) {
+	t.Parallel()
+
+	svc := serviceinfo.ServiceInfo{Name: "web", BuildConfig: serviceinfo.BuildConfig{
+		Language: "go",
+		Cmd:      "go build ./cmd/server",
+		Flags:    []serviceinfo.BuildFlag{{Name: "ldflags", Values: []string{"-X main.version=$VERSION"}}},
+	}}
+	require.Equal(t, "go build -ldflags='-X main.version=$VERSION' ./cmd/server", build.GenerateBuildCommandString(svc))
 }
