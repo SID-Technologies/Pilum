@@ -513,3 +513,11 @@ func TestFailedError(t *testing.T) {
 		"  api: skipped: dependency db failed\n"+
 		"  web: command failed for web:\n    boom\n    line two")
 }
+
+func TestPlural(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "1 worker", plural(1, "worker"))
+	require.Equal(t, "0 tasks", plural(0, "task"))
+	require.Equal(t, "4 workers", plural(4, "worker"))
+}

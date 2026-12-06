@@ -50,3 +50,11 @@ func TestQuietModeDropsInfoAndSuccessLines(t *testing.T) {
 	require.Contains(t, out, "boom")
 	require.Equal(t, 1, strings.Count(out, "\n"), out)
 }
+
+// In static output a multi-line error stays indented under its service.
+func TestStaticFailureIndentsContinuationLines(t *testing.T) {
+	s := &serviceSpinner{name: "api", done: true, err: errors.New("deploy failed\ncause: quota exceeded\n")}
+	line := staticLine(s)
+	require.Contains(t, line, "deploy failed\n    cause: quota exceeded")
+	require.Equal(t, 1, strings.Count(line, "\n    "), line)
+}
