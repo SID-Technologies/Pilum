@@ -182,6 +182,8 @@ func staticLine(s *serviceSpinner) string {
 		if s.err != nil {
 			errMsg = s.err.Error()
 		}
+		// Indent continuation lines so a multi-line error stays under its service.
+		errMsg = strings.ReplaceAll(strings.TrimRight(errMsg, "\n"), "\n", "\n    ")
 		return fmt.Sprintf("  %s%s%s %s %sfailed: %s%s\n",
 			colorError, symbolFailure, colorReset,
 			s.name,

@@ -155,13 +155,13 @@ func (p *Pipeline) planWorkers(tasks []stepTask) workerPlan {
 		if cpuBound {
 			plan.threads = max(1, cpus/plan.workers)
 		}
-		output.Info("Using %d workers (explicit)", plan.workers)
+		output.Info("Using %s (explicit)", plural(plan.workers, "worker"))
 		return plan
 	}
 
 	if !cpuBound {
 		w := max(1, min(len(tasks), maxIOWorkers))
-		output.Info("Using %d workers (network-bound step, %d tasks)", w, len(tasks))
+		output.Info("Using %s (network-bound step, %s)", plural(w, "worker"), plural(len(tasks), "task"))
 		return workerPlan{workers: w}
 	}
 
@@ -183,8 +183,8 @@ func (p *Pipeline) planWorkers(tasks []stepTask) workerPlan {
 	w = max(1, min(w, len(tasks)))
 	threads := max(1, cpus/w)
 
-	output.Info("Using %d workers (%s: %d CPUs ÷ %d per build, %dMB RAM → %d by memory, %d tasks; GOMAXPROCS=%d)",
-		w, source, cpus, perBuild, memMB, memWorkers, len(tasks), threads)
+	output.Info("Using %s (%s: %d CPUs ÷ %d per build, %dMB RAM → %d by memory, %s; GOMAXPROCS=%d)",
+		plural(w, "worker"), source, cpus, perBuild, memMB, memWorkers, plural(len(tasks), "task"), threads)
 	return workerPlan{workers: w, threads: threads}
 }
 
@@ -323,4 +323,12 @@ func stepRetries(step *recipe.Step, opts types.PipelineOptions) int {
 		return step.DefaultRetries
 	}
 	return opts.Retries
+}
+
+// plural renders a count with its noun, adding "s" unless the count is 1.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return strconv.Itoa(n) + " " + noun + "s"
 }
