@@ -46,7 +46,7 @@ func registerGCPCloudRunHandlers(reg *CommandRegistry) {
 
 	// Step 2: Build Docker image
 	reg.Register("build docker image", "", func(ctx StepContext) any {
-		// The pipeline checks this before any step runs (validateServices),
+		// The pipeline checks this before any step runs (ValidateServices),
 		// so an error here means the files changed mid-run.
 		dockerfile, buildContext, err := docker.ResolveDockerfile(ctx.Service, ctx.TemplatePath)
 		if err != nil {
