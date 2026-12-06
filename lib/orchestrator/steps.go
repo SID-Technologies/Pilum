@@ -183,7 +183,7 @@ func (p *Pipeline) generateCommand(svc serviceinfo.ServiceInfo, step *recipe.Ste
 }
 
 // substituteVars fills in a step command's ${...} variables (see recipevars).
-// validateServices has already checked every command, so an error here
+// ValidateServices has already checked every command, so an error here
 // means the config changed mid-run; the step is then given no command and
 // a warning, as a missing handler is.
 func (p *Pipeline) substituteVars(cmd any, svc serviceinfo.ServiceInfo) any {
@@ -207,7 +207,7 @@ func (p *Pipeline) variables(svc serviceinfo.ServiceInfo) *recipevars.Values {
 }
 
 // getRecipeForService finds the recipe for a service (see recipe.Index.Lookup).
-// validateServices has already rejected services without one.
+// ValidateServices has already rejected services without one.
 func (p *Pipeline) getRecipeForService(svc serviceinfo.ServiceInfo) (recipe.Recipe, bool) {
 	return p.recipes.Find(&svc)
 }

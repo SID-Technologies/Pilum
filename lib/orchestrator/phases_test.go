@@ -240,3 +240,24 @@ func TestDependencyCycleFailsUpFront(t *testing.T) {
 	require.NoError(t, p.Run())
 	require.True(t, touched(t, dir+"/a"))
 }
+
+// A required field left out fails before anything runs, as in pilum check.
+// Before, the pipeline skipped the recipe's required fields, so a missing
+// project was dropped from the command and gcloud deployed to its default.
+func TestMissingRequiredFieldFailsUpFront(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	rec := recipeFor("test", shStep("deploy", "touch "+dir+"/${name}", "deploy"))
+	rec.Recipe.RequiredFields = []recipe.Field{{Name: "project", Description: "Project ID"}}
+	services := []serviceinfo.ServiceInfo{{Name: "a", Provider: "test"}}
+
+	p := NewPipeline(services, []recipe.Info{rec}, runOpts())
+	require.ErrorContains(t, p.ValidateServices(), "requires field 'project'")
+	require.ErrorContains(t, p.Run(), "requires field 'project'")
+	require.False(t, touched(t, dir+"/a"))
+
+	services[0].Project = "p"
+	require.NoError(t, NewPipeline(services, []recipe.Info{rec}, runOpts()).Run())
+	require.True(t, touched(t, dir+"/a"))
+}

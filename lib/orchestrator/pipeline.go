@@ -112,7 +112,7 @@ func (p *Pipeline) Run() error {
 	}
 
 	// Validate all services before execution
-	if err := p.validateServices(); err != nil {
+	if err := p.ValidateServices(); err != nil {
 		return err
 	}
 	if err := p.CheckDependencies(); err != nil {
@@ -195,9 +195,12 @@ func (p *Pipeline) dryRunCounts() (services, steps int) {
 	return len(seen), steps
 }
 
-// validateServices validates all services before execution.
-// Returns an error if any service is invalid or has no matching recipe.
-func (p *Pipeline) validateServices() error {
+// ValidateServices checks every service the way `pilum check` does: base
+// fields, a matching recipe, the recipe's required fields, variables and the
+// Dockerfile. Run it before the lock, so an invalid config exits 2 and never
+// reaches a cloud CLI. A required field left out (a missing project) would
+// otherwise be dropped from the command, and gcloud would use its default.
+func (p *Pipeline) ValidateServices() error {
 	for _, svc := range p.services {
 		// Base validation (name, provider required)
 		if err := svc.Validate(); err != nil {
@@ -205,6 +208,11 @@ func (p *Pipeline) validateServices() error {
 		}
 
 		rec, err := p.recipes.Lookup(&svc)
+		if err != nil {
+			return errors.Wrap(err, "service '%s'", svc.Name)
+		}
+
+		err = rec.ValidateService(&svc)
 		if err != nil {
 			return errors.Wrap(err, "service '%s'", svc.Name)
 		}

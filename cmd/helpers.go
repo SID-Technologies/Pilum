@@ -238,8 +238,14 @@ func runPipeline(cmdName string, args []string, opts deploymentOptions, noServic
 	pipelineOpts := opts.toPipelineOptions()
 	pipeline := orchestrator.NewPipeline(services, recipes, pipelineOpts)
 
-	// Before the lock, commit status, webhooks and history: tag filters that
-	// select nothing are a usage error, not a failed deploy.
+	// Before the lock, commit status, webhooks and history: an invalid config
+	// is a config error (as in pilum check), and tag filters that select
+	// nothing are a usage error, not a failed deploy.
+	err = pipeline.ValidateServices()
+	if err != nil {
+		return exitcodes.WithCode(exitcodes.Config, err)
+	}
+
 	err = pipeline.CheckDependencies()
 	if err != nil {
 		return exitcodes.WithCode(exitcodes.InvalidArgs, err)
