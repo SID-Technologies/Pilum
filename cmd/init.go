@@ -28,6 +28,7 @@ func InitCmd() *cobra.Command {
 	var name string
 	var language string
 	var force bool
+	var set []string
 
 	cmd := &cobra.Command{
 		Use:   "init",
@@ -46,6 +47,7 @@ to skip all prompts and generate directly. Useful for CI/CD and AI agents.
 				name:     name,
 				language: language,
 				force:    force,
+				set:      set,
 			}
 			if err := runInit(opts); err != nil {
 				return nil, err
@@ -64,6 +66,7 @@ to skip all prompts and generate directly. Useful for CI/CD and AI agents.
 	cmd.Flags().StringVarP(&name, "name", "n", "", "Service name (non-interactive mode)")
 	cmd.Flags().StringVarP(&language, "language", "l", "", "Build language (non-interactive mode)")
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "Overwrite existing pilum.yaml without prompting")
+	cmd.Flags().StringArrayVar(&set, "set", nil, "Set a recipe field, as key=value (repeatable; non-interactive mode)")
 
 	return cmd
 }
@@ -75,6 +78,7 @@ type initOptions struct {
 	name     string
 	language string
 	force    bool
+	set      []string // key=value pairs from --set
 }
 
 // isNonInteractive returns true when enough flags are provided to skip all prompts.
@@ -167,6 +171,11 @@ func runInitNonInteractive(opts initOptions) error {
 		}
 	}
 
+	err = applySetFlags(opts.set, values)
+	if err != nil {
+		return exitcodes.WithCode(exitcodes.InvalidArgs, err)
+	}
+
 	// Load build template
 	buildConfig, err := templates.GetBuildConfig(opts.language)
 	if err != nil {
@@ -174,6 +183,8 @@ func runInitNonInteractive(opts initOptions) error {
 	}
 
 	scaffoldDockerTemplate(recipe, opts.language, values)
+
+	missing := missingRequiredFields(recipe, values)
 
 	// Generate and write
 	yaml := generateServiceYAML(opts.provider, opts.service, values, fieldTypes(recipe), buildConfig)
@@ -183,9 +194,41 @@ func runInitNonInteractive(opts initOptions) error {
 	}
 
 	output.Success("Created pilum.yaml")
+	if len(missing) > 0 {
+		output.Warning("Required fields left unset: %s. Set them in pilum.yaml, or rerun with --set %s=<value>",
+			strings.Join(missing, ", "), missing[0])
+	}
 	output.Dimmed("Run 'pilum check' to validate your configuration")
 
 	return nil
+}
+
+// applySetFlags copies --set key=value pairs into values.
+func applySetFlags(set []string, values map[string]string) error {
+	for _, kv := range set {
+		key, value, ok := strings.Cut(kv, "=")
+		key = strings.TrimSpace(key)
+		if !ok || key == "" {
+			return errors.New("--set takes key=value, got %q", kv)
+		}
+		values[key] = strings.TrimSpace(value)
+	}
+	return nil
+}
+
+// missingRequiredFields lists the recipe's required fields that have no
+// value. "template" is not listed: a Dockerfile next to pilum.yaml works too.
+func missingRequiredFields(r *recipe.Recipe, values map[string]string) []string {
+	if r == nil {
+		return nil
+	}
+	var missing []string
+	for _, field := range nonTemplateFields(r.GetRequiredFields()) {
+		if values[field.Name] == "" {
+			missing = append(missing, field.Name)
+		}
+	}
+	return missing
 }
 
 func runInitInteractive(opts initOptions) error {
@@ -270,7 +313,7 @@ func runInitInteractive(opts initOptions) error {
 	if recipe != nil && len(recipe.GetOptionalFields()) > 0 {
 		fmt.Println()
 		output.Header("Optional configuration (press Enter to use defaults)")
-		if err := promptForFields(reader, recipe.GetOptionalFields(), values, false); err != nil {
+		if err := promptForFields(reader, nonTemplateFields(recipe.GetOptionalFields()), values, false); err != nil {
 			return err
 		}
 	}
@@ -427,17 +470,10 @@ func selectLanguage(reader *bufio.Reader) (string, error) {
 	return "", errors.New("unknown language '%s'", language)
 }
 
-// requiresTemplate reports whether a recipe has "template" as a required field.
+// requiresTemplate reports whether a recipe builds a docker image, so its
+// service needs a Dockerfile. The same test `pilum check` uses.
 func requiresTemplate(r *recipe.Recipe) bool {
-	if r == nil {
-		return false
-	}
-	for _, field := range r.GetRequiredFields() {
-		if field.Name == "template" {
-			return true
-		}
-	}
-	return false
+	return r != nil && buildsImage(*r)
 }
 
 // nonTemplateFields drops "template" from a required-fields list so the
@@ -462,7 +498,12 @@ func nonTemplateFields(fields []recipe.Field) []recipe.Field {
 // chosen language it leaves "template" unset so the (informative) missing-
 // field error in `pilum check` explains what to do next.
 func scaffoldDockerTemplate(r *recipe.Recipe, language string, values map[string]string) {
-	if !requiresTemplate(r) {
+	if !requiresTemplate(r) || values["template"] != "" {
+		return
+	}
+	// A Dockerfile next to pilum.yaml is used when template is unset.
+	if _, err := os.Stat("Dockerfile"); err == nil {
+		output.Dimmed("Using the existing Dockerfile")
 		return
 	}
 

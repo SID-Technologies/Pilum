@@ -707,3 +707,16 @@ func TestNewServiceInfoAWSAccountID(t *testing.T) {
 	// Other providers use registry_name for other things.
 	require.NoError(t, parse("name: api\nprovider: gcp\nregistry_name: my-registry\n"))
 }
+
+// A type the provider can't be inferred from is left to the recipe lookup,
+// which suggests the right type; only a service with neither is missing one.
+func TestValidateLeavesUnknownTypeToRecipeLookup(t *testing.T) {
+	t.Parallel()
+
+	typo := serviceinfo.NewServiceInfo(map[string]any{"name": "svc", "type": "gcp-cloud-run-from-imag"}, ".")
+	require.Empty(t, typo.Provider)
+	require.NoError(t, typo.Validate())
+
+	bare := serviceinfo.NewServiceInfo(map[string]any{"name": "svc"}, ".")
+	require.ErrorContains(t, bare.Validate(), "missing required field: provider")
+}

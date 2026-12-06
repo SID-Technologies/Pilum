@@ -6,6 +6,7 @@ import (
 
 	"github.com/sid-technologies/pilum/lib/errors"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
+	"github.com/sid-technologies/pilum/lib/suggest"
 )
 
 // Index finds the recipe for a service. The pipeline and `pilum check` both
@@ -72,7 +73,17 @@ func (ix *Index) find(svc *serviceinfo.ServiceInfo) (Recipe, string) {
 	// A type naming a recipe that doesn't exist is a typo, not a request
 	// for the provider's default.
 	if svc.Type != "" && svc.Type != svc.Provider {
-		return Recipe{}, "no recipe named '" + key + "'"
+		problem := "no recipe named '" + key + "'"
+		keys := make([]string, 0, len(ix.byKey))
+		for k := range ix.byKey {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		suggestion := suggest.FormatSuggestion(key, keys)
+		if suggestion != "" {
+			problem += " - " + suggestion
+		}
+		return Recipe{}, problem
 	}
 
 	candidates := ix.byProvider[svc.Provider]

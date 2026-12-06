@@ -39,6 +39,13 @@ func TestIndexLookup(t *testing.T) {
 			errorHas: "no recipe named 'aws-ecs'",
 		},
 		{name: "unknown provider", svc: serviceinfo.ServiceInfo{Provider: "fly"}, errorHas: "no recipe for 'fly'"},
+		{
+			// A typo'd type leaves the provider uninferred; the lookup still
+			// names the closest recipe.
+			name:     "misspelled type without provider suggests the recipe",
+			svc:      serviceinfo.ServiceInfo{Type: "gcp-cloud-rn"},
+			errorHas: "no recipe named 'gcp-cloud-rn' - did you mean 'gcp-cloud-run'?",
+		},
 	}
 
 	for _, tt := range tests {
