@@ -14,8 +14,8 @@ Pilum deploys code onto infrastructure you already have. Terraform, Pulumi or th
 
 ## Next
 
-**1. Migrating from AWS Copilot.** AWS has ended support for the Copilot CLI. Its users keep working ECS services and the CloudFormation stacks Copilot made, and need something to ship new versions onto them. That's what Pilum's [`aws-ecs`](https://pilum.dev/docs/providers/aws-ecs) recipe already does.
-- A "Migrate from AWS Copilot" guide.
+**1. Migrating from AWS Copilot.** AWS ended support for the Copilot CLI on June 12, 2026. Its users keep working ECS services and the CloudFormation stacks Copilot made, and need something to ship new versions onto them. That's what Pilum's [`aws-ecs`](https://pilum.dev/docs/providers/aws-ecs) recipe already does.
+- A [Migrate From AWS Copilot](https://pilum.dev/docs/guides/migrate-from-aws-copilot) guide.
 - `pilum init` reads `copilot/<service>/manifest.yml` and writes the matching `pilum.yaml`.
 
 **2. Pull request previews (Cloud Run first).** Deploy a pull request's services as tagged Cloud Run revisions that serve no production traffic (`--no-traffic --tag pr-123`), post the preview URLs on the pull request, and remove the tags when it closes. No new infrastructure, and the same `pilum.yaml`. SST, Encore and Porter all have preview environments; on Cloud Run today people write this by hand in CI.
@@ -25,15 +25,11 @@ Pilum deploys code onto infrastructure you already have. Terraform, Pulumi or th
 - `--rollback-on-failure`: when verify or a later step fails, move that service back to the version it replaced.
 - **Canary deploys** ([#148](https://github.com/SID-Technologies/Pilum/issues/148)), Cloud Run first: send a share of traffic to the new revision, verify, then move the rest. Cloud Run's traffic splitting makes this a small step once verify exists.
 
-**4. Built for AI agents.**
-- `pilum mcp`: an MCP server that exposes `list`, `check`, `dry-run`, `status`, `logs` and `history`, with `deploy` and `rollback` behind explicit confirmation. Netlify, Vercel, Fly.io, Cloud Run and GoReleaser now ship MCP servers. Pilum's would cover what a single-platform server can't: many services, several clouds, in order.
-- `--json` on every command, and no interactive prompts when stdin isn't a terminal.
-- An agent skill (SKILL.md) that teaches the `check`, `dry-run`, `deploy` loop.
-
 ## Later
 
 Picked up when someone asks for them, roughly in this order:
 
+- **Built for AI agents:** `pilum mcp`, an MCP server that exposes `list`, `check`, `dry-run`, `status`, `logs` and `history`, with `deploy` and `rollback` behind explicit confirmation; `--json` on every command; no interactive prompts when stdin isn't a terminal; and an agent skill for the `check`, `dry-run`, `deploy` loop. Netlify, Vercel, Fly.io, Cloud Run and GoReleaser now ship MCP servers; Pilum's would cover many services across several clouds.
 - **Docker Hub and GHCR images** ([#157](https://github.com/SID-Technologies/Pilum/issues/157)): publish a public image alongside a release.
 - **Cloudflare Workers** ([#155](https://github.com/SID-Technologies/Pilum/issues/155)), next to the existing Pages recipe.
 - **Static sites on S3 and CloudFront** ([#152](https://github.com/SID-Technologies/Pilum/issues/152)).
