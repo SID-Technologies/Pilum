@@ -517,3 +517,33 @@ func TestGenerateServiceYAMLRecipeFields(t *testing.T) {
 	require.Equal(t, "npm run build", build["cmd"])
 	require.Equal(t, map[string]any{"account_id": "abc123"}, parsed["cloudflare"])
 }
+
+func TestInitScaffoldsForImageRecipes(t *testing.T) {
+	t.Parallel()
+
+	recipes, err := recipe.LoadEmbeddedRecipes()
+	require.NoError(t, err)
+	for _, key := range []string{"gcp-cloud-run", "gcp-cloud-run-job", "aws-lambda-image"} {
+		var found bool
+		for i := range recipes {
+			if recipes[i].RecipeKey() == key {
+				found = true
+				require.True(t, requiresTemplate(&recipes[i].Recipe), key)
+			}
+		}
+		require.True(t, found, key)
+	}
+}
+
+func TestInitSetFlagsAndMissingFields(t *testing.T) {
+	t.Parallel()
+
+	values := map[string]string{"name": "api"}
+	require.NoError(t, applySetFlags([]string{"region=us-east-1", "project = p"}, values))
+	require.Equal(t, "us-east-1", values["region"])
+	require.Equal(t, "p", values["project"])
+	require.ErrorContains(t, applySetFlags([]string{"region"}, values), "key=value")
+
+	r := &recipe.Recipe{RequiredFields: []recipe.Field{{Name: "region"}, {Name: "registry_name"}, {Name: "template"}}}
+	require.Equal(t, []string{"registry_name"}, missingRequiredFields(r, values))
+}

@@ -468,12 +468,13 @@ func withJSON(fn func(*cobra.Command, []string) (any, error)) func(*cobra.Comman
 	return func(cmd *cobra.Command, args []string) error {
 		result, err := fn(cmd, args)
 		if output.IsJSON() {
-			if err != nil {
-				output.JSON(map[string]any{"success": false, "error": err.Error()})
-			} else if result != nil {
+			// A command that returns a result with its error (check) put
+			// the error in the result, so the result is printed whole.
+			if result != nil {
 				output.JSON(result)
+			} else if err != nil {
+				output.JSON(map[string]any{"success": false, "error": err.Error()})
 			}
-			return err
 		}
 		return err
 	}
@@ -592,4 +593,16 @@ func projectRecipeDirs() []string {
 		}
 	}
 	return dirs
+}
+
+// noServicesFound handles a command that matched no services. Named services
+// that don't exist are an error (exit 3), so a typo doesn't pass silently in
+// CI; with no names it warns and succeeds.
+func noServicesFound(args []string) error {
+	if len(args) > 0 {
+		return exitcodes.WithCode(exitcodes.NoServices,
+			errors.New("no services found matching: %s", strings.Join(args, ", ")))
+	}
+	output.Warning("No services found")
+	return nil
 }

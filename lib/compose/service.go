@@ -98,6 +98,13 @@ func resolveImageName(svc serviceinfo.ServiceInfo, opts Options) string {
 	switch {
 	case opts.Registry != "":
 		return fmt.Sprintf("%s/%s:%s", opts.Registry, svc.Name, opts.Tag)
+	case svc.Image != "":
+		// The service names its image (from-image deploys, mig-container):
+		// use it, adding the tag only when the ref has none.
+		if hasTagOrDigest(svc.Image) {
+			return svc.Image
+		}
+		return svc.Image + ":" + opts.Tag
 	case svc.Provider == "gcp" && svc.Region != "" && svc.Project != "":
 		// GCP Artifact Registry path: {region}-docker.pkg.dev/{project}/{repo}/{image}
 		// `repo` (the Artifact Registry repository) comes from the service's
@@ -117,4 +124,14 @@ func resolveImageName(svc serviceinfo.ServiceInfo, opts Options) string {
 	default:
 		return fmt.Sprintf("%s:%s", svc.Name, opts.Tag)
 	}
+}
+
+// hasTagOrDigest reports whether an image ref ends in :tag or @digest. A
+// colon before the last slash is a registry port, not a tag.
+func hasTagOrDigest(ref string) bool {
+	if strings.Contains(ref, "@") {
+		return true
+	}
+	last := ref[strings.LastIndex(ref, "/")+1:]
+	return strings.Contains(last, ":")
 }

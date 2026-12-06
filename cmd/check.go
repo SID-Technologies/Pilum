@@ -10,11 +10,9 @@ import (
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/exitcodes"
 	"github.com/sid-technologies/pilum/lib/output"
-	"github.com/sid-technologies/pilum/lib/providers"
 	"github.com/sid-technologies/pilum/lib/recipe"
 	"github.com/sid-technologies/pilum/lib/recipevars"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
-	"github.com/sid-technologies/pilum/lib/suggest"
 	"github.com/sid-technologies/pilum/schemas"
 
 	"github.com/spf13/cobra"
@@ -43,8 +41,7 @@ func CheckCmd() *cobra.Command {
 			}
 
 			if len(services) == 0 {
-				output.Warning("No services found")
-				return nil, nil
+				return nil, noServicesFound(args)
 			}
 
 			// Load recipes
@@ -109,10 +106,6 @@ func CheckCmd() *cobra.Command {
 				if lookupErr != nil {
 					allValid = false
 					message := lookupErr.Error()
-					suggestion := suggest.FormatSuggestion(recipeKey, providers.GetAllRecipeKeys())
-					if suggestion != "" && strings.HasPrefix(message, "no recipe") {
-						message += " - " + suggestion
-					}
 					validationErr := exitcodes.WithCode(exitcodes.Config,
 						errors.New("error checking service %s: %s", service.Name, message))
 					results = append(results, checkResult{
@@ -199,8 +192,12 @@ func CheckCmd() *cobra.Command {
 
 			jsonResult := struct {
 				Success bool          `json:"success"`
+				Error   string        `json:"error,omitempty"`
 				Results []checkResult `json:"results"`
-			}{allValid, results}
+			}{Success: allValid, Results: results}
+			if firstErr != nil {
+				jsonResult.Error = firstErr.Error()
+			}
 
 			return jsonResult, firstErr
 		}),

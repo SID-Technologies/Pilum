@@ -1,6 +1,7 @@
 package sysinfo
 
 import (
+	"bytes"
 	"context"
 	"os/exec"
 	"strconv"
@@ -30,16 +31,25 @@ func CheckDocker(timeout time.Duration) (DockerResources, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
-	out, err := exec.CommandContext(ctx, "docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}").CombinedOutput()
+	// stdout and stderr apart: with the daemon down, docker still prints the
+	// format with zero values ("0 0") on stdout, and only stderr says why.
+	var stdout, stderr bytes.Buffer
+	info := exec.CommandContext(ctx, "docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}")
+	info.Stdout = &stdout
+	info.Stderr = &stderr
+	err := info.Run()
 	if ctx.Err() != nil {
 		return DockerResources{}, errors.New("docker daemon did not respond within %s — is Docker running?", timeout)
 	}
 	if err != nil {
-		return DockerResources{}, errors.New("docker daemon is not running — start Docker and retry (%s)",
-			strings.TrimSpace(string(out)))
+		reason := strings.TrimSpace(stderr.String())
+		if reason == "" {
+			reason = err.Error()
+		}
+		return DockerResources{}, errors.New("docker daemon is not running — start Docker and retry (%s)", reason)
 	}
 
-	return parseDockerResources(string(out)), nil
+	return parseDockerResources(stdout.String()), nil
 }
 
 // parseDockerResources parses "<NCPU> <MemTotal bytes>". Unparseable fields are

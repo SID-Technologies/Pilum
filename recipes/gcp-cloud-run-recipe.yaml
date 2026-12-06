@@ -8,7 +8,6 @@ required_fields:
   - name: project
     description: GCP project ID
     type: string
-    default: my-gcp-project
 
   - name: region
     description: GCP region to deploy to

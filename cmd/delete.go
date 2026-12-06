@@ -33,8 +33,7 @@ func DeleteBuildsCmd() *cobra.Command {
 			}
 
 			if len(services) == 0 {
-				output.Warning("No services found")
-				return nil, nil
+				return nil, noServicesFound(args)
 			}
 
 			output.Info("Deleting builds for %d service(s)...", len(services))

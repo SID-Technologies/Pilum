@@ -183,7 +183,9 @@ func (s *ServiceInfo) Validate() error {
 	if s.Name == "" {
 		return errors.New("missing required field: name")
 	}
-	if s.Provider == "" {
+	// A type the provider can't be inferred from (often a typo) is left to
+	// the recipe lookup, which names the closest recipe.
+	if s.Provider == "" && s.Type == "" {
 		return errors.New("missing required field: provider")
 	}
 	if len(s.configProblems) > 0 {

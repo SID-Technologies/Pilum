@@ -83,8 +83,7 @@ func runCompose(cmd *cobra.Command, args []string) (any, error) {
 		services = serviceinfo.FilterServices(args, services)
 	}
 	if len(services) == 0 {
-		output.Warning("No services found")
-		return nil, nil
+		return nil, noServicesFound(args)
 	}
 
 	// Load infrastructure dependencies from .pilum.yml
@@ -131,7 +130,7 @@ func runCompose(cmd *cobra.Command, args []string) (any, error) {
 
 	output.Info("")
 	output.Info("Usage:")
-	output.Info("  docker compose -f %s up --build", outputPath)
+	output.Info("  docker compose -f %s up", outputPath)
 	output.Info("  docker compose -f %s up -d", outputPath)
 	output.Info("  docker compose -f %s down", outputPath)
 

@@ -598,7 +598,12 @@ func ListServices(services []*ServiceInfo) {
 			// Only show region separately if not already in display name
 			output.Printf("      %sRegion:%s   %s\n", output.Muted, output.Reset, svc.Region)
 		}
-		output.Printf("      %sService:%s  %s\n", output.Muted, output.Reset, svc.Runtime.Service)
+		// type: names the recipe; runtime.service is the legacy key it replaced.
+		kind := svc.Type
+		if kind == "" {
+			kind = svc.Runtime.Service
+		}
+		output.Printf("      %sType:%s     %s\n", output.Muted, output.Reset, kind)
 		output.Println()
 	}
 }
