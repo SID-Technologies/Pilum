@@ -181,3 +181,38 @@ func TestGoPlanRejectsDirOutsideRoot(t *testing.T) {
 	_, ok := golang{}.Plan(Group{Root: "/repo/a", Dirs: []string{"/repo/b"}, Service: goService()})
 	require.False(t, ok)
 }
+
+func TestDetect(t *testing.T) {
+	t.Parallel()
+
+	write := func(t *testing.T, dir, name string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600))
+	}
+
+	t.Run("manifest in the service directory", func(t *testing.T) {
+		t.Parallel()
+		for manifest, want := range map[string]string{
+			"go.mod": "go", "package.json": "node", "pyproject.toml": "python", "Cargo.toml": "rust",
+			"pom.xml": "java", "composer.json": "php", "Gemfile": "ruby", "app.csproj": "dotnet",
+		} {
+			dir := t.TempDir()
+			write(t, dir, manifest)
+			require.Equal(t, want, Detect(dir), manifest)
+		}
+	})
+
+	t.Run("a manifest in a parent directory doesn't count", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		write(t, root, "go.mod")
+		svc := filepath.Join(root, "web")
+		require.NoError(t, os.Mkdir(svc, 0o700))
+		require.Empty(t, Detect(svc))
+	})
+
+	t.Run("no manifest", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, Detect(t.TempDir()))
+	})
+}

@@ -89,6 +89,19 @@ func owns(tc Toolchain, svcDir string) bool {
 	return found
 }
 
+// Detect returns the language of the first toolchain whose manifest is in
+// svcDir itself (go for a go.mod, node for a package.json), or "" when there
+// is none. A manifest in a parent directory doesn't count, for the same reason
+// it doesn't in Resolve.
+func Detect(svcDir string) string {
+	for _, tc := range registry {
+		if owns(tc, svcDir) {
+			return tc.Languages()[0]
+		}
+	}
+	return ""
+}
+
 // Canonical normalizes a build.language value, e.g. "nodejs" to "node".
 func Canonical(language string) string {
 	return templates.Canonical(language)

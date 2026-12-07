@@ -192,6 +192,7 @@ func TestSafeLanguage(t *testing.T) {
 		"go": "go", "Golang": "go", "typescript": "node", "C#": "dotnet", "c++": "cpp", "bun": "bun",
 		"": "none", "  ": "none",
 		"zig": "other", "acme-internal-lang": "other",
+		"dockerfile": "dockerfile",
 	} {
 		assert.Equal(t, want, safeLanguage(in), "%q", in)
 	}
@@ -253,7 +254,7 @@ func TestSchemaMatchesWorker(t *testing.T) {
 		classes[c.class] = true
 	}
 	assert.Equal(t, sortedCopy(schema.Enums["error_class"]), sorted(classes))
-	languages := map[string]bool{"other": true, "none": true}
+	languages := map[string]bool{"other": true, "none": true, LanguageDockerfile: true}
 	for lang := range knownLanguages() {
 		languages[lang] = true
 	}
