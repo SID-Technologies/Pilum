@@ -61,7 +61,7 @@ type Run struct {
 	Flags          map[string]bool
 	Recipes        []string        // the recipe of each service, in any order
 	ProjectRecipes map[string]bool // names and keys of the project's own recipes; never sent
-	Languages      []string        // each service's build.language as written, in any order
+	Languages      []string        // each service's language, declared or detected, in any order
 	Steps          []Step
 	Started        time.Time
 }
@@ -93,7 +93,7 @@ func SetServices(recipes []string, project map[string]bool) {
 	}
 }
 
-// SetLanguages records each service's build.language as written. Only
+// SetLanguages records each service's language as telemetryLanguage found it. Only
 // template names reach the event; see safeLanguage.
 func SetLanguages(languages []string) {
 	mu.Lock()
@@ -183,12 +183,20 @@ var knownLanguages = sync.OnceValue(func() map[string]bool {
 	return out
 })
 
-// safeLanguage is the template name for a build.language value (so golang
-// is go), "none" when it isn't set, and "other" for any other language.
+// LanguageDockerfile is the language reported for a service that builds from
+// a Dockerfile and has neither build.language nor a language manifest.
+const LanguageDockerfile = "dockerfile"
+
+// safeLanguage is the template name for a language (so golang is go),
+// "dockerfile" for a Dockerfile-only build, "none" when there's nothing to
+// build, and "other" for any other language.
 func safeLanguage(raw string) string {
 	lang := templates.Canonical(raw)
 	if lang == "" {
 		return "none"
+	}
+	if lang == LanguageDockerfile {
+		return lang
 	}
 	if knownLanguages()[lang] {
 		return lang

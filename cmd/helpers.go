@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sid-technologies/pilum/ingredients/docker"
 	"github.com/sid-technologies/pilum/lib/changes"
 	"github.com/sid-technologies/pilum/lib/ci"
 	"github.com/sid-technologies/pilum/lib/configutil"
@@ -23,6 +24,7 @@ import (
 	"github.com/sid-technologies/pilum/lib/recipe"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/telemetry"
+	"github.com/sid-technologies/pilum/lib/toolchain"
 	"github.com/sid-technologies/pilum/lib/types"
 	"github.com/sid-technologies/pilum/lib/webhook"
 
@@ -388,6 +390,34 @@ func acquireLock(projectRoot, cmdName string, services []serviceinfo.ServiceInfo
 	}, nil
 }
 
+// telemetryLanguage is the language a service reports to telemetry: its
+// build.language, or when that's unset the language of a manifest in its own
+// directory (go.mod, package.json, ...), or "dockerfile" when it builds from a
+// Dockerfile with neither. "" means there's nothing to build. Only the
+// language name leaves the machine; telemetry maps anything unrecognized to
+// "other".
+func telemetryLanguage(svc serviceinfo.ServiceInfo) string {
+	if svc.BuildConfig.Language != "" {
+		return svc.BuildConfig.Language
+	}
+	dir := svc.Path
+	if dir == "" {
+		dir = "."
+	}
+	detected := toolchain.Detect(dir)
+	if detected != "" {
+		return detected
+	}
+	if svc.Template != "" {
+		return telemetry.LanguageDockerfile
+	}
+	info, err := os.Stat(filepath.Join(dir, docker.LocalDockerfile))
+	if err == nil && !info.IsDir() {
+		return telemetry.LanguageDockerfile
+	}
+	return ""
+}
+
 // telemetryServices records each service's recipe and build language for
 // telemetry and returns a display-name-to-recipe map for labeling step
 // results. Telemetry turns recipes that aren't built in into "custom",
@@ -399,7 +429,7 @@ func telemetryServices(services []serviceinfo.ServiceInfo, loaded []recipe.Info)
 	recipeOf := make(map[string]string, len(services))
 	for i := range services {
 		recipes[i] = services[i].RecipeKey()
-		languages[i] = services[i].BuildConfig.Language
+		languages[i] = telemetryLanguage(services[i])
 		recipeOf[services[i].DisplayName()] = recipes[i]
 	}
 	project := map[string]bool{}

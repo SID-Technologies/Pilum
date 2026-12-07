@@ -357,3 +357,44 @@ func TestHistoryError(t *testing.T) {
 	require.Equal(t, maxHistoryError+1, len([]rune(got)))
 	require.True(t, strings.HasSuffix(got, "…"))
 }
+
+func TestTelemetryLanguage(t *testing.T) {
+	t.Parallel()
+
+	dirWith := func(t *testing.T, files ...string) string {
+		t.Helper()
+		dir := t.TempDir()
+		for _, f := range files {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600))
+		}
+		return dir
+	}
+
+	tests := []struct {
+		name string
+		svc  func(t *testing.T) serviceinfo.ServiceInfo
+		want string
+	}{
+		{"build.language wins", func(t *testing.T) serviceinfo.ServiceInfo {
+			return serviceinfo.ServiceInfo{Path: dirWith(t, "package.json", "Dockerfile"), BuildConfig: serviceinfo.BuildConfig{Language: "golang"}}
+		}, "golang"},
+		{"manifest before Dockerfile", func(t *testing.T) serviceinfo.ServiceInfo {
+			return serviceinfo.ServiceInfo{Path: dirWith(t, "package.json", "Dockerfile")}
+		}, "node"},
+		{"Dockerfile only", func(t *testing.T) serviceinfo.ServiceInfo {
+			return serviceinfo.ServiceInfo{Path: dirWith(t, "Dockerfile")}
+		}, "dockerfile"},
+		{"shared Dockerfile template", func(t *testing.T) serviceinfo.ServiceInfo {
+			return serviceinfo.ServiceInfo{Path: dirWith(t), Template: "go.Dockerfile"}
+		}, "dockerfile"},
+		{"nothing to build", func(t *testing.T) serviceinfo.ServiceInfo {
+			return serviceinfo.ServiceInfo{Path: dirWith(t)}
+		}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tt.want, telemetryLanguage(tt.svc(t)))
+		})
+	}
+}
