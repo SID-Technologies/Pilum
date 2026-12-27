@@ -12,6 +12,7 @@ import (
 	"github.com/sid-technologies/pilum/lib/ecsdeploy"
 	"github.com/sid-technologies/pilum/lib/errors"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
+	"github.com/sid-technologies/pilum/lib/workerversions"
 )
 
 // GenerateStatusCommand returns the CLI command to query a service's status.
@@ -33,6 +34,8 @@ func GenerateStatusCommand(svc serviceinfo.ServiceInfo) ([]string, error) {
 		return aws.GenerateECSStatusCommand(svc), nil
 	case "cloudflare-pages":
 		return cloudflare.GenerateStatusCommand(svc), nil
+	case "cloudflare-workers":
+		return cloudflare.GenerateWorkerStatusCommand(svc), nil
 	default:
 		// Fall back to provider for templates that match the provider name
 		switch svc.Provider {
@@ -68,6 +71,12 @@ func GenerateLogsCommand(svc serviceinfo.ServiceInfo, lines int, follow bool) ([
 		return aws.GenerateECSLogsCommand(svc, follow), nil
 	case "cloudflare-pages":
 		return cloudflare.GenerateLogsCommand(svc), nil
+	case "cloudflare-workers":
+		if !follow {
+			return nil, errors.New("wrangler only streams a Worker's logs, it can't read past ones: " +
+				"use --follow, or the Worker's Logs tab in the Cloudflare dashboard")
+		}
+		return cloudflare.GenerateWorkerTailCommand(svc), nil
 	default:
 		switch svc.Provider {
 		case "gcp":
@@ -111,7 +120,7 @@ func tailsCloudWatch(svc serviceinfo.ServiceInfo) bool {
 	switch svc.Type {
 	case "aws-lambda", "aws-lambda-image", "aws-lambda-sam", "aws-ecs":
 		return true
-	case "gcp-cloud-run", "gcp-cloud-run-job", "gcp-mig-container", "azure-container-apps", "cloudflare-pages":
+	case "gcp-cloud-run", "gcp-cloud-run-job", "gcp-mig-container", "azure-container-apps", "cloudflare-pages", "cloudflare-workers":
 		return false
 	default:
 		return svc.Provider == "aws"
@@ -133,6 +142,8 @@ func ParseStatusResponse(jsonOutput string, svc serviceinfo.ServiceInfo) Service
 		return parseAWSStatus(jsonOutput, svc)
 	case "aws-ecs":
 		return parseECSStatus(jsonOutput, svc)
+	case "cloudflare-workers":
+		return parseWorkerStatus(jsonOutput, svc)
 	default:
 		switch svc.Provider {
 		case "gcp":
@@ -383,6 +394,36 @@ func parseECSStatus(jsonOutput string, svc serviceinfo.ServiceInfo) ServiceStatu
 	default:
 		status.Status = "Ready"
 	}
+	return status
+}
+
+// parseWorkerStatus reads what is live and the tags of the recent versions.
+// A Worker mid gradual rollout serves several versions; each is shown with
+// its share of traffic.
+func parseWorkerStatus(jsonOutput string, svc serviceinfo.ServiceInfo) ServiceStatus {
+	status := ServiceStatus{
+		Name:     svc.DisplayName(),
+		Provider: svc.Provider,
+		Region:   svc.Region,
+		Status:   "Unknown",
+	}
+
+	live, versions, err := workerversions.ParseStatus(jsonOutput)
+	if err != nil || len(live.Versions) == 0 {
+		return status
+	}
+
+	parts := make([]string, 0, len(live.Versions))
+	for _, share := range live.Versions {
+		label := workerversions.Label(versions, share.VersionID)
+		if len(live.Versions) > 1 {
+			label = fmt.Sprintf("%g%% %s", share.Percentage, label)
+		}
+		parts = append(parts, label)
+	}
+	status.Status = "Active"
+	status.Revision = strings.Join(parts, ", ")
+	status.Updated = live.CreatedOn
 	return status
 }
 

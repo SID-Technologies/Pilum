@@ -32,6 +32,10 @@ providers:
     name: Cloudflare
     services:
       - pages
+      - workers
+    # `provider: cloudflare` with no type meant Pages while it was the only
+    # Cloudflare recipe, so it still does.
+    default_service: pages
   # Test providers for unit tests
   test:
     name: Test Provider

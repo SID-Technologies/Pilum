@@ -37,7 +37,7 @@ func GenerateInstallCommand(svc serviceinfo.ServiceInfo) []string {
 	return []string{"npm", "ci"}
 }
 
-// GenerateBuildCommand creates the build command for the static site.
+// GenerateBuildCommand creates the build command for a site or Worker.
 // Returns nil if no build command is configured (runner treats nil as success-skip).
 func GenerateBuildCommand(svc serviceinfo.ServiceInfo) []string {
 	if svc.BuildConfig.Cmd == "" {
@@ -52,36 +52,13 @@ func GenerateBuildCommand(svc serviceinfo.ServiceInfo) []string {
 func GenerateDeployCommand(svc serviceinfo.ServiceInfo, tag string) string {
 	cfg := ParseConfig(svc.Config)
 
-	tokenEnv := cfg.TokenEnv
-	outputDir := cfg.OutputDir
-	productionBranch := cfg.ProductionBranch
-
-	branchFlag := fmt.Sprintf("--branch=%s", shellutil.Quote(tag))
+	branch := tag
 	if deploysToProduction(cfg, tag) {
-		branchFlag = fmt.Sprintf("--branch=%s", shellutil.Quote(productionBranch))
+		branch = cfg.ProductionBranch
 	}
 
-	// Account ID: read from an env var when account_id_env is set (keeps it out
-	// of the config / a public repo), otherwise use the literal account_id.
-	accountExport := fmt.Sprintf("export CLOUDFLARE_ACCOUNT_ID=%s", shellutil.Quote(cfg.AccountID))
-	if cfg.AccountIDEnv != "" {
-		accountExport = fmt.Sprintf(`if [ -z "$%s" ]; then
-  echo "Error: %s environment variable is not set"
-  exit 1
-fi
-export CLOUDFLARE_ACCOUNT_ID="$%s"`, cfg.AccountIDEnv, cfg.AccountIDEnv, cfg.AccountIDEnv)
-	}
-
-	return fmt.Sprintf(`if [ -z "$%s" ]; then
-  echo "Error: %s environment variable is not set"
-  exit 1
-fi
-export CLOUDFLARE_API_TOKEN="$%s"
-%s
-npx wrangler pages deploy %s --project-name=%s %s`,
-		tokenEnv, tokenEnv,
-		tokenEnv,
-		accountExport,
-		shellutil.Quote(outputDir), shellutil.Quote(svc.Name), branchFlag,
+	return fmt.Sprintf("%s\nnpx wrangler pages deploy %s --project-name=%s --branch=%s",
+		credentialsScript(cfg),
+		shellutil.Quote(cfg.OutputDir), shellutil.Quote(svc.Name), shellutil.Quote(branch),
 	)
 }

@@ -15,7 +15,7 @@ const (
 	DefaultOutputDir = "dist"
 )
 
-// Config holds Cloudflare Pages-specific configuration.
+// Config holds the `cloudflare:` block, for Pages and Workers.
 type Config struct {
 	AccountID        string // Cloudflare account ID (literal)
 	AccountIDEnv     string // Env var name holding the account ID (alternative to AccountID; takes precedence)
@@ -24,6 +24,10 @@ type Config struct {
 	Production       *bool  // Always (true) or never (false) deploy to production; nil lets the tag decide
 	PackageManager   string // npm or pnpm (default: npm)
 	OutputDir        string // Build output directory (default: dist)
+
+	// Workers only. Unset, wrangler uses its own defaults.
+	WranglerConfig string // Wrangler config file, relative to the service directory
+	WranglerEnv    string // Environment in the wrangler config
 }
 
 // ParseConfig extracts Cloudflare configuration from the raw service config.
@@ -44,5 +48,8 @@ func ParseConfig(config map[string]any) Config {
 		Production:       production,
 		PackageManager:   configutil.GetString(cfMap, "package_manager", DefaultPackageManager),
 		OutputDir:        configutil.GetString(buildMap, "output_dir", DefaultOutputDir),
+
+		WranglerConfig: configutil.GetString(cfMap, "wrangler_config", ""),
+		WranglerEnv:    configutil.GetString(cfMap, "wrangler_env", ""),
 	}
 }

@@ -8,13 +8,28 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/sid-technologies/pilum/lib/errclass"
 	"github.com/sid-technologies/pilum/lib/errors"
 	"github.com/sid-technologies/pilum/lib/output"
 )
 
 // CaptureWorker executes a command and returns its stdout as a string.
-// Unlike CommandWorker, it captures output instead of streaming it, and does not retry.
+// Unlike CommandWorker, it captures output instead of streaming it, and
+// retries only errors known to be transient: a query that fails because the
+// service doesn't exist should say so at once.
 func CaptureWorker(taskInfo *TaskInfo) (string, error) {
+	for attempt := 0; ; attempt++ {
+		out, err := captureOnce(taskInfo)
+		if err == nil || attempt >= taskInfo.Retries || !errclass.Transient(err.Error()) {
+			return out, err
+		}
+		delay := ExponentialBackoffWithJitter(attempt, 1.0, 60.0)
+		output.Debugf("Transient error for %s; retrying in %.2f seconds", taskInfo.ServiceName, delay)
+		time.Sleep(time.Duration(delay * float64(time.Second)))
+	}
+}
+
+func captureOnce(taskInfo *TaskInfo) (string, error) {
 	if taskInfo.Debug {
 		output.Debugf("Capturing output for %s", taskInfo.ServiceName)
 		output.Debugf("Command: %v", taskInfo.Command)

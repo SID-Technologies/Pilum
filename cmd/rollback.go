@@ -76,6 +76,11 @@ default) back to the previous published version. Instant, nothing rebuilt.
 Callers of the bare function name ($LATEST) are not affected. --to takes a
 version number or the tag it was deployed with.
 
+Cloudflare Workers (cloudflare-workers): sends all traffic to the previous
+deployed version. Instant, nothing rebuilt. Data in KV, R2, D1 and Durable
+Objects stays as it is. --to takes a version ID or the tag it was deployed
+with.
+
 Multi-region services roll back each region on its own. A region with
 nothing to roll back (no earlier version, or already on the target) is
 skipped and reported, and the other regions still roll back. A region that
@@ -107,7 +112,7 @@ machine, including CI. Asks for confirmation unless --yes is passed.`,
 		}),
 	}
 
-	cmd.Flags().String("to", "", "Target revision (services, ECS), version or tag (Lambda), image tag/reference (jobs) or template name/tag (MIGs); default: previous version")
+	cmd.Flags().String("to", "", "Target revision (services, ECS), version or tag (Lambda, Workers), image tag/reference (jobs) or template name/tag (MIGs); default: previous version")
 	cmd.Flags().String("region", "", "Roll back only this region of a multi-region service (needed with --to)")
 	cmd.Flags().BoolP("yes", "y", false, "Skip the confirmation prompt (required when not interactive)")
 	cmd.Flags().BoolP("dry-run", "D", false, "Show the rollback plan without changing anything")
@@ -170,14 +175,14 @@ func runRollback(args []string) (any, error) {
 	for _, svc := range services {
 		if _, ok := rollback.KindFor(svc); !ok {
 			return nil, exitcodes.WithCode(exitcodes.InvalidArgs,
-				errors.New("rollback is not supported for %s (recipe %s); supported: Cloud Run services and jobs, GCP MIGs, ECS services, Lambda functions",
+				errors.New("rollback is not supported for %s (recipe %s); supported: Cloud Run services and jobs, GCP MIGs, ECS services, Lambda functions, Cloudflare Workers",
 					svc.DisplayName(), svc.RecipeKey()))
 		}
 	}
 
 	plans := planRollbacks(services, to, func(s serviceinfo.ServiceInfo) rollback.Runner {
 		return func(cmd []string) (string, error) {
-			return workers.CaptureWorker(workers.NewTaskInfo(cmd, "", s.DisplayName(), "root", nil, nil, timeout, debug, 1))
+			return workers.CaptureWorker(workers.NewTaskInfo(cmd, "", s.DisplayName(), "root", nil, nil, timeout, debug, queryRetries))
 		}
 	})
 

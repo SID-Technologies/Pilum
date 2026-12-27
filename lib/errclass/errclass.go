@@ -1,7 +1,8 @@
 // Package errclass recognizes errors that retrying can't fix: expired or
 // rejected credentials and missing permissions. The step runner stops
 // retrying when a failed command's output names one, and telemetry reports
-// the same class.
+// the same class. It also names transient ones, for queries that retry only
+// those.
 package errclass
 
 import "strings"
@@ -43,6 +44,10 @@ var nonRetryable = []struct {
 			"UNAUTHENTICATED",
 			// Azure
 			"InvalidAuthenticationToken",
+			// Cloudflare, as wrangler prints it. 10000 also covers a valid
+			// token without the permission.
+			"[code: 10000]",
+			"[code: 9109]",
 		},
 		phrases: []string{
 			// gcloud, when the stored login has lapsed
@@ -80,4 +85,29 @@ func NonRetryable(text string) Class {
 		}
 	}
 	return None
+}
+
+// transient lists messages for failures that often pass on a retry. gcloud,
+// aws and az retry these themselves, so it holds what wrangler prints, which
+// doesn't.
+var transient = []string{
+	"fetch failed",               // no connection, or one that dropped
+	"[code: 971]",                // Cloudflare: too many requests
+	"rate limited",               // Cloudflare, on a 429
+	"-> 429",                     // a response that isn't the API's JSON:
+	"-> 502", "-> 503", "-> 504", // "GET /accounts/... -> 502 Bad Gateway"
+}
+
+// Transient reports whether text names a failure worth retrying.
+func Transient(text string) bool {
+	if NonRetryable(text) != None {
+		return false
+	}
+	lower := strings.ToLower(text)
+	for _, phrase := range transient {
+		if strings.Contains(lower, phrase) {
+			return true
+		}
+	}
+	return false
 }

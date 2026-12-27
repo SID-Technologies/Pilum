@@ -35,6 +35,7 @@
 - [x] **npm recipe** - Build and publish npm packages to any registry
 - [x] **GCP Cloud Run Jobs** - Recipe + handlers for batch/migration workloads
 - [x] **Cloudflare Pages recipe** - Build and deploy static sites via wrangler
+- [x] **Cloudflare Workers recipe** - Deploy, status, logs and rollback via wrangler
 
 ---
 

@@ -33,7 +33,11 @@ func TestNonRetryable(t *testing.T) {
 		// Azure
 		{"azure authorization failed", "(AuthorizationFailed) The client 'x' does not have authorization to perform action", errclass.Permission},
 		{"azure invalid authentication token", "(InvalidAuthenticationToken) The access token is invalid.", errclass.Auth},
+		// Cloudflare
+		{"cloudflare authentication error", "A request to the Cloudflare API (/accounts/x) failed.\n  Authentication error [code: 10000]", errclass.Auth},
+		{"cloudflare invalid token", "Invalid access token [code: 9109]", errclass.Auth},
 		// Retryable: must stay None
+		{"cloudflare throttled", "Please wait and consider throttling your request speed [code: 971]", errclass.None},
 		{"aws throttling", "An error occurred (ThrottlingException) when calling the UpdateFunctionCode operation: Rate exceeded", errclass.None},
 		{"aws too many requests", "An error occurred (TooManyRequestsException) when calling the Invoke operation", errclass.None},
 		{"gcp resource exhausted", "ERROR: (gcloud.run.deploy) RESOURCE_EXHAUSTED: Quota exceeded", errclass.None},
@@ -49,5 +53,21 @@ func TestNonRetryable(t *testing.T) {
 			t.Parallel()
 			require.Equal(t, tc.want, errclass.NonRetryable(tc.text))
 		})
+	}
+}
+
+func TestTransient(t *testing.T) {
+	t.Parallel()
+
+	for text, want := range map[string]bool{
+		"✘ [ERROR] fetch failed": true,
+		"Please wait and consider throttling your request speed [code: 971]": true,
+		"GET /accounts/x/workers/scripts/edge -> 502 Bad Gateway":            true,
+		"This Worker does not exist on your account. [code: 10007]":          false,
+		"fetch failed: Authentication error [code: 10000]":                   false,
+		"command timed out after 30s for edge":                               false,
+		"":                                                                   false,
+	} {
+		require.Equal(t, want, errclass.Transient(text), text)
 	}
 }

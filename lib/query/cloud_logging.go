@@ -73,7 +73,7 @@ func readsCloudLogging(svc serviceinfo.ServiceInfo) bool {
 	case "gcp-cloud-run", "gcp-cloud-run-job":
 		return true
 	case "gcp-mig-container", "azure-container-apps", "aws-lambda", "aws-lambda-image",
-		"aws-lambda-sam", "aws-ecs", "cloudflare-pages":
+		"aws-lambda-sam", "aws-ecs", "cloudflare-pages", "cloudflare-workers":
 		return false
 	default:
 		return svc.Provider == "gcp"

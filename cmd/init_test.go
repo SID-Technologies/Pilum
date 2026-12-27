@@ -518,6 +518,29 @@ func TestGenerateServiceYAMLRecipeFields(t *testing.T) {
 	require.Equal(t, map[string]any{"account_id": "abc123"}, parsed["cloudflare"])
 }
 
+// A Worker needs no build, so init doesn't invent one.
+func TestBuildDefaults(t *testing.T) {
+	t.Parallel()
+
+	recipes, err := recipe.LoadEmbeddedRecipes()
+	require.NoError(t, err)
+	node, err := templates.GetBuildConfig("node")
+	require.NoError(t, err)
+
+	pages := findRecipeByKey(recipes, "cloudflare", "pages")
+	require.Equal(t, node, buildDefaults(pages, node, nil))
+	require.Equal(t, node, buildDefaults(nil, node, nil))
+
+	workers := findRecipeByKey(recipes, "cloudflare", "workers")
+	build := buildDefaults(workers, node, map[string]string{"build.cmd": "pnpm build"})
+	require.Equal(t, "pnpm build", build.Cmd)
+	require.Empty(t, build.EnvVars)
+
+	out := generateServiceYAML("cloudflare", "workers", map[string]string{"name": "edge"}, nil, buildDefaults(workers, node, nil))
+	require.NotContains(t, out, "cmd:")
+	require.NotContains(t, out, "NODE_ENV")
+}
+
 func TestInitScaffoldsForImageRecipes(t *testing.T) {
 	t.Parallel()
 

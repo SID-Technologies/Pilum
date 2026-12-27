@@ -1,0 +1,60 @@
+name: cloudflare-workers
+description: Deploy a Cloudflare Worker with Wrangler
+provider: cloudflare
+service: workers
+
+# The Worker's code, routes and bindings stay in its Wrangler config
+# (wrangler.toml, .json or .jsonc) next to pilum.yaml. Every step runs in that
+# folder. Needs wrangler 4.66 or later in the project's devDependencies.
+
+required_fields:
+  - name: name
+    description: Service name. The Worker's own name comes from its Wrangler config
+    type: string
+  - name: cloudflare.account
+    description: Cloudflare account ID, as cloudflare.account_id or as cloudflare.account_id_env (the name of an env var that holds it)
+    type: string
+
+optional_fields:
+  - name: cloudflare.token_env
+    description: Environment variable name containing the Cloudflare API token
+    type: string
+    default: "CLOUDFLARE_API_TOKEN"
+  - name: cloudflare.package_manager
+    description: Package manager to use (npm, yarn or pnpm)
+    type: string
+    default: "npm"
+  - name: cloudflare.wrangler_env
+    description: Environment in the Wrangler config to deploy (wrangler --env)
+    type: string
+  - name: cloudflare.wrangler_config
+    description: Wrangler config file, relative to the service folder, when it isn't wrangler.toml, .json or .jsonc
+    type: string
+  - name: build.cmd
+    description: Command to run before the deploy. Usually not needed, since Wrangler bundles the Worker
+    type: string
+
+steps:
+  # Step 1: Install dependencies from the lockfile. In a workspace, npm, pnpm
+  # and yarn find the root lockfile from here.
+  - name: install dependencies
+    execution_mode: service_dir
+    timeout: 120
+    default_retries: 2
+    tags:
+      - build
+
+  # Step 2: Run build.cmd, if there is one
+  - name: build worker
+    execution_mode: service_dir
+    timeout: 300
+    tags:
+      - build
+
+  # Step 3: Upload a new version and send it all traffic
+  - name: deploy worker
+    execution_mode: service_dir
+    timeout: 120
+    default_retries: 2
+    tags:
+      - deploy

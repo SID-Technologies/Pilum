@@ -236,7 +236,7 @@ func NewServiceInfo(config map[string]any, path string) *ServiceInfo {
 			provider = "homebrew"
 		case "npm":
 			provider = "npm"
-		case "cloudflare-pages", "cloudflare":
+		case "cloudflare-pages", "cloudflare-workers", "cloudflare":
 			provider = "cloudflare"
 		default:
 		}

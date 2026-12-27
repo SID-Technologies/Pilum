@@ -286,3 +286,35 @@ func TestCaptureWorkerFailingCommandPrefersStderr(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "stderr info")
 }
+
+// A transient failure is retried; any other is reported after one attempt.
+func TestCaptureWorkerRetriesOnlyTransientErrors(t *testing.T) {
+	t.Parallel()
+
+	for name, tt := range map[string]struct {
+		message  string
+		attempts string
+	}{
+		"transient": {"fetch failed", "2\n"},
+		"permanent": {"This Worker does not exist", "1\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			// Fails the first time it runs, then succeeds.
+			dir := t.TempDir()
+			script := `echo x >> attempts; [ $(wc -l < attempts) -gt 1 ] && echo ok && exit; echo "` + tt.message + `" >&2; exit 1`
+			out, err := workers.CaptureWorker(workers.NewTaskInfo(script, dir, "edge", "service_dir", nil, nil, 10, false, 3))
+
+			if tt.attempts == "1\n" {
+				require.ErrorContains(t, err, tt.message)
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, "ok\n", out)
+			}
+			count, err := workers.CaptureWorker(workers.NewTaskInfo("grep -c x attempts", dir, "edge", "service_dir", nil, nil, 10, false, 0))
+			require.NoError(t, err)
+			require.Equal(t, tt.attempts, count)
+		})
+	}
+}

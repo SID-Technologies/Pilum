@@ -66,6 +66,7 @@
     "aws-lambda-sam": ["build", "deploy"],
     "azure-container-apps": ["build binary", "build docker image", "publish to registry", "deploy to container app"],
     "cloudflare-pages": ["install dependencies", "build site", "deploy to pages"],
+    "cloudflare-workers": ["install dependencies", "build worker", "deploy worker"],
     "gcp-artifact-registry-image": ["build binary", "build docker image", "publish to registry"],
     "gcp-cloud-run-from-image": ["deploy from image", "route traffic to latest"],
     "gcp-cloud-run-job": ["build binary", "build docker image", "publish to registry", "deploy job", "execute job"],

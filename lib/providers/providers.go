@@ -13,6 +13,9 @@ var providersYAML []byte
 type ProviderInfo struct {
 	Name     string   `yaml:"name"`
 	Services []string `yaml:"services"`
+	// DefaultService is the service meant by a pilum.yaml that names only the
+	// provider. Set it when a provider that had one recipe gains a second.
+	DefaultService string `yaml:"default_service"`
 }
 
 // Config is the root structure of the providers.yaml file.
@@ -69,6 +72,16 @@ func GetServices(provider string) []string {
 		return nil
 	}
 	return p.Services
+}
+
+// DefaultRecipeKey returns the recipe key a service that names only the
+// provider uses, or "" when the provider has no default.
+func DefaultRecipeKey(provider string) string {
+	service := config.Providers[provider].DefaultService
+	if service == "" {
+		return ""
+	}
+	return provider + "-" + service
 }
 
 // GetAllRecipeKeys returns all valid provider-service combinations.
