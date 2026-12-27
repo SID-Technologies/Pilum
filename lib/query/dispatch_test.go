@@ -412,3 +412,60 @@ func TestLambdaStatus(t *testing.T) {
 
 	require.Equal(t, "Unknown", query.ParseStatusResponse(`{}`, svc).Status)
 }
+
+func workerService() serviceinfo.ServiceInfo {
+	return serviceinfo.ServiceInfo{
+		Name: "edge", Type: "cloudflare-workers", Provider: "cloudflare", Path: "edge",
+		Config: map[string]any{"cloudflare": map[string]any{"account_id": "acc"}},
+	}
+}
+
+func TestWorkerCommands(t *testing.T) {
+	t.Parallel()
+
+	cmd, err := query.GenerateStatusCommand(workerService())
+	require.NoError(t, err)
+	require.Contains(t, cmd[2], "wrangler deployments status --json")
+
+	cmd, err = query.GenerateLogsCommand(workerService(), 50, true)
+	require.NoError(t, err)
+	require.Contains(t, cmd[2], "wrangler tail")
+
+	// wrangler has no way to read past logs.
+	_, err = query.GenerateLogsCommand(workerService(), 50, false)
+	require.ErrorContains(t, err, "use --follow")
+}
+
+func TestParseStatusResponseWorker(t *testing.T) {
+	t.Parallel()
+
+	const versions = `[
+	  {"id": "11111111-0000-4000-8000-000000000000", "annotations": {"workers/tag": "v1.0.0"}},
+	  {"id": "22222222-0000-4000-8000-000000000000", "annotations": {}}
+	]`
+	tests := []struct {
+		name, output, status, revision string
+	}{
+		{
+			"one version",
+			`{"created_on": "2026-12-02T10:00:00Z", "versions": [{"version_id": "11111111-0000-4000-8000-000000000000", "percentage": 100}]}` + versions,
+			"Active", "11111111 (v1.0.0)",
+		},
+		{
+			"gradual rollout",
+			`{"created_on": "2026-12-02T10:00:00Z", "versions": [{"version_id": "22222222-0000-4000-8000-000000000000", "percentage": 12.5},
+			  {"version_id": "11111111-0000-4000-8000-000000000000", "percentage": 87.5}]}` + versions,
+			"Active", "12.5% 22222222, 87.5% 11111111 (v1.0.0)",
+		},
+		{"not JSON", "oops", "Unknown", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			status := query.ParseStatusResponse(tt.output, workerService())
+			require.Equal(t, tt.status, status.Status)
+			require.Equal(t, tt.revision, status.Revision)
+		})
+	}
+}

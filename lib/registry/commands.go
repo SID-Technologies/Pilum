@@ -223,8 +223,9 @@ func registerAzureContainerAppsHandlers(reg *CommandRegistry) {
 	})
 }
 
-// registerCloudflareHandlers registers handlers for Cloudflare Pages recipe steps.
-// Step names must match exactly: "install dependencies", "build site", "deploy to pages".
+// registerCloudflareHandlers registers handlers for Cloudflare Pages and Workers recipe steps.
+// Step names must match exactly: "install dependencies", "build site", "deploy to pages",
+// "build worker", "deploy worker".
 func registerCloudflareHandlers(reg *CommandRegistry) {
 	// Step 1: Install dependencies
 	reg.Register("install dependencies", "cloudflare", func(ctx StepContext) any {
@@ -239,6 +240,15 @@ func registerCloudflareHandlers(reg *CommandRegistry) {
 	// Step 3: Deploy to Cloudflare Pages
 	reg.Register("deploy to pages", "cloudflare", func(ctx StepContext) any {
 		return cloudflare.GenerateDeployCommand(ctx.Service, ctx.Tag)
+	})
+
+	// Workers share "install dependencies" with Pages. The build is optional
+	// too: wrangler bundles the Worker itself.
+	reg.Register("build worker", "cloudflare", func(ctx StepContext) any {
+		return cloudflare.GenerateBuildCommand(ctx.Service)
+	})
+	reg.Register("deploy worker", "cloudflare", func(ctx StepContext) any {
+		return cloudflare.GenerateWorkerDeployCommand(ctx.Service, ctx.Tag)
 	})
 }
 

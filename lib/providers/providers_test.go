@@ -49,6 +49,7 @@ func TestIsValidService(t *testing.T) {
 		{"aws lambda", "aws", "lambda", true},
 		{"aws ecs", "aws", "ecs", true},
 		{"aws invalid", "aws", "fargate", false},
+		{"cloudflare workers", "cloudflare", "workers", true},
 		{"homebrew empty", "homebrew", "", true},
 		{"homebrew with service", "homebrew", "something", false},
 		{"npm empty", "npm", "", true},
@@ -116,4 +117,12 @@ func TestGetProviderName(t *testing.T) {
 	require.Equal(t, "Google Cloud Platform", providers.GetProviderName("gcp"))
 	require.Equal(t, "Amazon Web Services", providers.GetProviderName("aws"))
 	require.Equal(t, "invalid", providers.GetProviderName("invalid"))
+}
+
+func TestDefaultRecipeKey(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "cloudflare-pages", providers.DefaultRecipeKey("cloudflare"))
+	require.Empty(t, providers.DefaultRecipeKey("gcp"))
+	require.Empty(t, providers.DefaultRecipeKey("invalid"))
 }

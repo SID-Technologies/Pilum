@@ -36,6 +36,9 @@ const (
 	KindECS Kind = "ecs"
 	// KindLambda moves a Lambda function's alias back to an earlier version.
 	KindLambda Kind = "lambda"
+	// KindWorker sends a Cloudflare Worker's traffic back to an earlier
+	// version: its code, bindings and settings.
+	KindWorker Kind = "worker"
 )
 
 // KindFor returns how svc is rolled back, or false if its target is unsupported.
@@ -52,6 +55,8 @@ func KindFor(svc serviceinfo.ServiceInfo) (Kind, bool) {
 		return KindECS, true
 	case "aws-lambda", "aws-lambda-image":
 		return KindLambda, true
+	case "cloudflare-workers":
+		return KindWorker, true
 	}
 	return "", false
 }
@@ -96,6 +101,8 @@ func NewPlan(svc serviceinfo.ServiceInfo, to string, run Runner) (Plan, error) {
 		err = planECS(&plan, svc, to, run)
 	case KindLambda:
 		err = planLambda(&plan, svc, to, run)
+	case KindWorker:
+		err = planWorker(&plan, svc, to, run)
 	default:
 		err = planService(&plan, svc, to, run)
 	}

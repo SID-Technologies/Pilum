@@ -187,7 +187,7 @@ func runInitNonInteractive(opts initOptions) error {
 	missing := missingRequiredFields(recipe, values)
 
 	// Generate and write
-	yaml := generateServiceYAML(opts.provider, opts.service, values, fieldTypes(recipe), buildConfig)
+	yaml := generateServiceYAML(opts.provider, opts.service, values, fieldTypes(recipe), buildDefaults(recipe, buildConfig, values))
 
 	if err := os.WriteFile("pilum.yaml", []byte(yaml), 0600); err != nil {
 		return exitcodes.WithCode(exitcodes.IO, errors.Wrap(err, "failed to write pilum.yaml"))
@@ -338,7 +338,7 @@ func runInitInteractive(opts initOptions) error {
 	scaffoldDockerTemplate(recipe, language, values)
 
 	// Step 8: Generate and write pilum.yaml
-	yaml := generateServiceYAML(provider, service, values, fieldTypes(recipe), buildConfig)
+	yaml := generateServiceYAML(provider, service, values, fieldTypes(recipe), buildDefaults(recipe, buildConfig, values))
 
 	if err := os.WriteFile("pilum.yaml", []byte(yaml), 0600); err != nil {
 		return errors.Wrap(err, "failed to write pilum.yaml")
@@ -644,6 +644,23 @@ var recipeFieldKeys = map[string]string{
 	"mig.location":       "mig.zone",
 }
 
+// buildDefaults returns the build settings to write. A recipe that lists
+// build.cmd without a default doesn't need a build (wrangler bundles a Worker
+// itself), so the language's usual command and env vars are left out: the
+// command may not exist in the project, and NODE_ENV=production makes npm
+// skip devDependencies, where wrangler is.
+func buildDefaults(r *recipe.Recipe, buildConfig *templates.BuildConfig, values map[string]string) *templates.BuildConfig {
+	if r == nil {
+		return buildConfig
+	}
+	for _, field := range r.GetOptionalFields() {
+		if field.Name == "build.cmd" && field.Default == "" {
+			return &templates.BuildConfig{Language: buildConfig.Language, Version: buildConfig.Version, Cmd: values["build.cmd"]}
+		}
+	}
+	return buildConfig
+}
+
 func generateServiceYAML(provider, service string, values, types map[string]string, buildConfig *templates.BuildConfig) string {
 	var sb strings.Builder
 	if types == nil {
@@ -699,7 +716,9 @@ func generateServiceYAML(provider, service string, values, types map[string]stri
 	sb.WriteString("build:\n")
 	fmt.Fprintf(&sb, "  language: %s\n", buildConfig.Language)
 	fmt.Fprintf(&sb, "  version: \"%s\"\n", buildConfig.Version)
-	fmt.Fprintf(&sb, "  cmd: \"%s\"\n", buildConfig.Cmd)
+	if buildConfig.Cmd != "" {
+		fmt.Fprintf(&sb, "  cmd: \"%s\"\n", buildConfig.Cmd)
+	}
 
 	if len(buildConfig.EnvVars) > 0 {
 		sb.WriteString("  env_vars:\n")

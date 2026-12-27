@@ -151,6 +151,7 @@ Each recipe defines:
 | `aws-ecr-image` | `aws` | Build a Docker image and publish it to Amazon ECR (no deploy) |
 | `azure-container-apps` | `azure` | Deploy to Azure Container Apps |
 | `cloudflare-pages` | `cloudflare` | Deploy to Cloudflare Pages |
+| `cloudflare-workers` | `cloudflare` | Deploy a Cloudflare Worker with Wrangler |
 | `homebrew` | `homebrew` | Publish Homebrew formula |
 | `npm` | `npm` | Publish npm packages |
 
@@ -234,6 +235,7 @@ pilum rollback web --region europe-west1 --to web-00041-xyz  # One region of a m
 - **Managed instance groups** (`gcp-mig-container`) roll back onto the newest `<template_base>` template older than the current one (or `--to <tag|template>`), with the same surge settings as a deploy, and wait until the group is stable.
 - **ECS services** (`aws-ecs`) point the service back at the newest task definition revision before the current one, and wait for the rollout. That revision's whole config comes back with it. Revisions whose rollout failed are skipped: when a deploy fails or the circuit breaker rolls it back, Pilum tags the revision `pilum:rollout=failed` (it needs `ecs:TagResource`). `--to` takes a revision number (`41`), `family:revision`, an ARN, or an image tag.
 - **Lambda functions** (`aws-lambda`, `aws-lambda-image`) move the alias (`live`) back to the previous published version. Instant, nothing rebuilt. `--to` takes a version number or the tag it was deployed with.
+- **Cloudflare Workers** (`cloudflare-workers`) send all traffic back to the previous deployed version. Instant, nothing rebuilt. `--to` takes the tag it was deployed with or a version ID. See [Cloudflare Workers](#cloudflare-workers) for what a rollback leaves alone.
 - **Multi-region services** roll back each region on its own. A region with nothing to roll back (no earlier version, or already on the target) is listed as skipped and the other regions still roll back; skipping alone exits 0. A region that fails makes the command exit non-zero once the others have run. The last line counts them: `Rollback: 1 rolled back, 1 skipped, 0 failed`. Revision names are per region, so `--to` with a multi-region service needs `--region`.
 - The previous version is read from the cloud provider, not from local history, so it works from any machine, including CI.
 - The next `pilum deploy` sends traffic to the new revision again: Cloud Run recipes end with a `route traffic to latest` step. This also resets any traffic split set up by hand.
@@ -411,6 +413,28 @@ env_vars:
 Each step waits for Lambda to finish the update before the next starts, and a failed update fails the deploy before the alias moves. Zips are built deterministically, so an unchanged build publishes no new version. Images are built with `--provenance=false`, since Lambda rejects the image index BuildKit makes for provenance attestations. Lambda has no secret references like ECS, so `secrets:` is refused: read them at run time.
 
 `aws-lambda` used to be the SAM recipe. A service with a `template.yaml` next to it gets a pointer to `type: aws-lambda-sam`.
+
+## Cloudflare Workers
+
+`cloudflare-workers` deploys a Worker with [Wrangler](https://developers.cloudflare.com/workers/wrangler/). The Worker's name, routes, bindings and cron triggers stay in its Wrangler config, next to `pilum.yaml`:
+
+```yaml
+# edge/pilum.yaml, next to wrangler.toml and package.json
+name: edge
+type: cloudflare-workers
+cloudflare:
+  account_id_env: CLOUDFLARE_ACCOUNT_ID  # or account_id: <id>
+  package_manager: pnpm                  # npm (default), yarn or pnpm
+```
+
+`pilum deploy --tag v1.4.0` installs dependencies from the lockfile, runs `build.cmd` if you set one (Wrangler bundles the Worker, so most don't need it), and runs `wrangler deploy --tag v1.4.0`. Every step runs in the service's folder.
+
+- **Requirements.** Wrangler 4.66 or later in `devDependencies` (earlier versions have no `deploy --tag`), and a Cloudflare API token in `CLOUDFLARE_API_TOKEN`, or in the variable `cloudflare.token_env` names. The "Edit Cloudflare Workers" token template has the permissions.
+- **Every deploy goes live.** Unlike Pages, the tag doesn't pick between production and a preview: it only labels the version, for `status` and `rollback`.
+- **Staging** is a [Wrangler environment](https://developers.cloudflare.com/workers/wrangler/environments/), which is a Worker of its own. Select it with `cloudflare.wrangler_env`, for example under `environments:` so that `pilum deploy --env staging` uses it. `status`, `logs` and `rollback` need the same `--env`.
+- **`pilum status`** shows the live version and its tag, or each version's share during a gradual rollout.
+- **`pilum logs --follow`** streams with `wrangler tail`. Wrangler can't read past logs, so `pilum logs` without `--follow` is an error.
+- **`pilum rollback`** brings back a version's code, bindings and settings. Data in KV, R2, D1 and Durable Objects stays as it is, and Cloudflare refuses to cross a Durable Object migration. Changing a secret also creates a version, so the first rollback after `wrangler secret put` undoes the secret; use `--to <tag>` to name a release instead.
 
 ## Deployment Locks
 

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/sid-technologies/pilum/lib/errors"
+	"github.com/sid-technologies/pilum/lib/providers"
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/suggest"
 )
@@ -46,7 +47,8 @@ func (ix *Index) Len() int {
 // type, or else the provider's recipe when the provider has only one (so
 // `provider: homebrew` finds homebrew-package). A provider with several
 // recipes is never guessed: `provider: gcp` alone used to pick whichever gcp
-// recipe sorted first, which builds and pushes but never deploys.
+// recipe sorted first, which builds and pushes but never deploys. The
+// exception is a default declared in lib/providers/providers.yaml.
 func (ix *Index) Find(svc *serviceinfo.ServiceInfo) (Recipe, bool) {
 	rec, problem := ix.find(svc)
 	return rec, problem == ""
@@ -92,6 +94,11 @@ func (ix *Index) find(svc *serviceinfo.ServiceInfo) (Recipe, string) {
 		return Recipe{}, "no recipe for '" + key + "'"
 	case 1:
 		return ix.byKey[candidates[0]], ""
+	}
+
+	rec, ok = ix.byKey[providers.DefaultRecipeKey(svc.Provider)]
+	if ok {
+		return rec, ""
 	}
 
 	return Recipe{}, "provider '" + svc.Provider + "' has several recipes; set type: to one of " +

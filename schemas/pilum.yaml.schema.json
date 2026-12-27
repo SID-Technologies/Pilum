@@ -30,6 +30,7 @@
         "aws-ecs",
         "azure-container-apps",
         "cloudflare-pages",
+        "cloudflare-workers",
         "homebrew",
         "npm"
       ]
@@ -707,7 +708,7 @@
     },
     "cloudflare": {
       "type": "object",
-      "description": "Cloudflare Pages deployment configuration",
+      "description": "Cloudflare Pages and Workers deployment configuration",
       "properties": {
         "account_id": {
           "type": "string",
@@ -741,6 +742,14 @@
           "description": "Package manager to use for builds",
           "enum": ["npm", "yarn", "pnpm"],
           "default": "npm"
+        },
+        "wrangler_env": {
+          "type": "string",
+          "description": "Workers only: environment in the Wrangler config to deploy (wrangler --env)"
+        },
+        "wrangler_config": {
+          "type": "string",
+          "description": "Workers only: Wrangler config file, relative to the service folder, when it isn't wrangler.toml, .json or .jsonc"
         }
       },
       "anyOf": [
