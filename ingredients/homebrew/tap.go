@@ -27,7 +27,9 @@ func GenerateTapPushCommand(svc serviceinfo.ServiceInfo, tag string, formulaPath
 	// 2. Creates a temp directory for the tap clone
 	// 3. Clones the tap repo using token for auth
 	// 4. Copies the formula file
-	// 5. Commits and pushes
+	// 5. Commits and pushes, unless the tap already has this formula
+	// set -e makes any of them failing, such as a clone with an expired token,
+	// fail the step.
 	quotedFormulaPath := shellutil.Quote(formulaPath)
 	quotedName := shellutil.Quote(name)
 	quotedTag := shellutil.Quote(tag)
@@ -38,7 +40,9 @@ if [ -z "$%s" ]; then
   exit 1
 fi
 
+set -e
 TAP_DIR=$(mktemp -d)
+trap 'rm -rf "$TAP_DIR"' EXIT
 echo "Cloning tap repository..."
 git clone "%s" "$TAP_DIR" --depth 1
 mkdir -p "$TAP_DIR/Formula"
@@ -47,9 +51,12 @@ cd "$TAP_DIR"
 git config user.name "pilum[bot]"
 git config user.email "pilum[bot]@noreply.local"
 git add Formula/%s.rb
+if git diff --cached --quiet; then
+  echo "The tap already has this formula"
+  exit 0
+fi
 git commit -m "Update %s to %s"
 git push
-rm -rf "$TAP_DIR"
 echo "Successfully pushed formula to tap"
 `,
 		tokenEnvVar, tokenEnvVar,

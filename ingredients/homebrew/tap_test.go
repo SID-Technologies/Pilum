@@ -1,6 +1,9 @@
 package homebrew_test
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/sid-technologies/pilum/ingredients/homebrew"
@@ -154,4 +157,87 @@ func TestGenerateTapPushCommandFormulaPath(t *testing.T) {
 
 	// Should copy from custom path (shell-quoted)
 	require.Contains(t, result, "cp '/custom/path/cli.rb'")
+}
+
+// tapScript returns the push script for a tap at tapURL, and the folder to
+// run it in, which holds the formula.
+func tapScript(t *testing.T, tapURL string) (string, string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	err := os.WriteFile(filepath.Join(dir, "myapp.rb"), []byte("class Myapp < Formula\nend\n"), 0o600)
+	require.NoError(t, err)
+
+	service := serviceinfo.ServiceInfo{
+		Name: "myapp",
+		Config: map[string]any{
+			"homebrew": map[string]any{"tap_url": tapURL, "token_env": "TAP_TOKEN"},
+		},
+	}
+	return homebrew.GenerateTapPushCommand(service, "v1.0.0", "myapp.rb"), dir
+}
+
+func runTapScript(t *testing.T, script string, dir string) (string, error) {
+	t.Helper()
+
+	cmd := exec.Command("/bin/sh", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "TAP_TOKEN=x", "GIT_CONFIG_GLOBAL=/dev/null")
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func newBareTap(t *testing.T) string {
+	t.Helper()
+
+	tap := filepath.Join(t.TempDir(), "tap.git")
+	out, err := exec.Command("git", "init", "--quiet", "--bare", tap).CombinedOutput()
+	require.NoError(t, err, string(out))
+	return tap
+}
+
+func TestTapPushScriptPushesOnce(t *testing.T) {
+	t.Parallel()
+
+	tap := newBareTap(t)
+	script, dir := tapScript(t, tap)
+
+	out, err := runTapScript(t, script, dir)
+	require.NoError(t, err, out)
+	require.Contains(t, out, "Successfully pushed formula to tap")
+
+	pushed, err := exec.Command("git", "-C", tap, "show", "HEAD:Formula/myapp.rb").CombinedOutput()
+	require.NoError(t, err, string(pushed))
+	require.Contains(t, string(pushed), "class Myapp")
+
+	// Running a release again changes nothing and isn't a failure.
+	out, err = runTapScript(t, script, dir)
+	require.NoError(t, err, out)
+	require.Contains(t, out, "already has this formula")
+}
+
+func TestTapPushScriptFailsWhenCloneFails(t *testing.T) {
+	t.Parallel()
+
+	script, dir := tapScript(t, filepath.Join(t.TempDir(), "missing.git"))
+
+	out, err := runTapScript(t, script, dir)
+	require.Error(t, err)
+	require.NotContains(t, out, "Successfully")
+}
+
+func TestTapPushScriptFailsWhenPushIsRejected(t *testing.T) {
+	t.Parallel()
+
+	tap := newBareTap(t)
+	hook := filepath.Join(tap, "hooks", "pre-receive")
+	err := os.MkdirAll(filepath.Dir(hook), 0o750)
+	require.NoError(t, err)
+	err = os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o700) //nolint:gosec // git only runs an executable hook
+	require.NoError(t, err)
+	script, dir := tapScript(t, tap)
+
+	out, err := runTapScript(t, script, dir)
+	require.Error(t, err)
+	require.NotContains(t, out, "Successfully")
 }
