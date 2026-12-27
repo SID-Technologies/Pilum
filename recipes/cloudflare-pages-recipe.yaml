@@ -17,9 +17,12 @@ optional_fields:
     type: string
     default: "CLOUDFLARE_API_TOKEN"
   - name: cloudflare.production_branch
-    description: Branch name that triggers production deployment
+    description: The Pages project's production branch. Deploys tagged with it, with latest or with a release version (v1.4.0) go to production; other tags are previews
     type: string
     default: "main"
+  - name: cloudflare.production
+    description: true always deploys to production, false always deploys a preview. Unset, the tag decides.
+    type: bool
   - name: cloudflare.package_manager
     description: Package manager to use (npm, yarn or pnpm)
     type: string

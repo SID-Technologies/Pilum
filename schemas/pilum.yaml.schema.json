@@ -729,8 +729,12 @@
         },
         "production_branch": {
           "type": "string",
-          "description": "Git branch that triggers production deployments",
+          "description": "The Pages project's production branch. Deploys tagged with it, with latest or with a release version (v1.4.0) go to production; other tags are previews",
           "default": "main"
+        },
+        "production": {
+          "type": "boolean",
+          "description": "true always deploys to production, false always deploys a preview. Unset, the tag decides"
         },
         "package_manager": {
           "type": "string",

@@ -241,3 +241,37 @@ func TestGenerateInstallCommand_Yarn(t *testing.T) {
 
 	require.Equal(t, []string{"yarn", "install", "--frozen-lockfile"}, GenerateInstallCommand(svc))
 }
+
+func TestGenerateDeployCommand_ProductionOrPreview(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		tag        string
+		production any
+		branch     string
+	}{
+		{name: "release version", tag: "v1.4.0", branch: "main"},
+		{name: "release version without v", tag: "1.4.0", branch: "main"},
+		{name: "pre-release", tag: "v1.4.0-rc.1", branch: "v1.4.0-rc.1"},
+		{name: "partial version", tag: "v1.4", branch: "v1.4"},
+		{name: "version inside a branch name", tag: "fix-v1.4.0", branch: "fix-v1.4.0"},
+		{name: "commit", tag: "7ec8b5b", branch: "7ec8b5b"},
+		{name: "always production", tag: "7ec8b5b", production: true, branch: "main"},
+		{name: "never production, release version", tag: "v1.4.0", production: false, branch: "v1.4.0"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cf := map[string]any{"account_id": "abc123"}
+			if tt.production != nil {
+				cf["production"] = tt.production
+			}
+			svc := serviceinfo.ServiceInfo{Name: "my-site", Config: map[string]any{"cloudflare": cf}}
+
+			require.Contains(t, GenerateDeployCommand(svc, tt.tag), "--branch='"+tt.branch+"'")
+		})
+	}
+}
