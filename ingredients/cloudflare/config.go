@@ -21,6 +21,7 @@ type Config struct {
 	AccountIDEnv     string // Env var name holding the account ID (alternative to AccountID; takes precedence)
 	TokenEnv         string // Env var name for API token (default: CLOUDFLARE_API_TOKEN)
 	ProductionBranch string // Branch for production deploys (default: main)
+	Production       *bool  // Always (true) or never (false) deploy to production; nil lets the tag decide
 	PackageManager   string // npm or pnpm (default: npm)
 	OutputDir        string // Build output directory (default: dist)
 }
@@ -30,11 +31,17 @@ func ParseConfig(config map[string]any) Config {
 	cfMap := configutil.MapFromAny(config["cloudflare"])
 	buildMap := configutil.MapFromAny(config["build"])
 
+	var production *bool
+	if value, ok := cfMap["production"].(bool); ok {
+		production = &value
+	}
+
 	return Config{
 		AccountID:        configutil.GetString(cfMap, "account_id", ""),
 		AccountIDEnv:     configutil.GetString(cfMap, "account_id_env", ""),
 		TokenEnv:         configutil.GetString(cfMap, "token_env", DefaultTokenEnv),
 		ProductionBranch: configutil.GetString(cfMap, "production_branch", DefaultProductionBranch),
+		Production:       production,
 		PackageManager:   configutil.GetString(cfMap, "package_manager", DefaultPackageManager),
 		OutputDir:        configutil.GetString(buildMap, "output_dir", DefaultOutputDir),
 	}

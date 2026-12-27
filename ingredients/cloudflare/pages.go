@@ -2,10 +2,25 @@ package cloudflare
 
 import (
 	"fmt"
+	"regexp"
 
 	serviceinfo "github.com/sid-technologies/pilum/lib/service_info"
 	"github.com/sid-technologies/pilum/lib/shellutil"
 )
+
+// releaseTag matches a full release version: 1.4.0 or v1.4.0. Pre-releases
+// (v1.4.0-rc.1) don't match.
+var releaseTag = regexp.MustCompile(`^v?\d+\.\d+\.\d+$`)
+
+// deploysToProduction reports whether a deploy with tag replaces the live site.
+// cloudflare.production decides when it is set. Otherwise the production
+// branch, "latest" and release versions do, and any other tag is a preview.
+func deploysToProduction(cfg Config, tag string) bool {
+	if cfg.Production != nil {
+		return *cfg.Production
+	}
+	return tag == cfg.ProductionBranch || tag == "latest" || releaseTag.MatchString(tag)
+}
 
 // GenerateInstallCommand creates the dependency install command.
 // Uses npm ci, pnpm install or yarn install from the lockfile, based on the
@@ -32,9 +47,8 @@ func GenerateBuildCommand(svc serviceinfo.ServiceInfo) []string {
 }
 
 // GenerateDeployCommand creates a shell script that deploys to Cloudflare Pages via wrangler.
-// The tag determines whether this is a production or preview deployment:
-// - If tag matches production_branch or is "latest", it deploys to production
-// - Otherwise it deploys as a preview with the tag as the branch name
+// Pages decides between production and preview by branch name, so a production
+// deploy passes production_branch and a preview passes the tag.
 func GenerateDeployCommand(svc serviceinfo.ServiceInfo, tag string) string {
 	cfg := ParseConfig(svc.Config)
 
@@ -42,9 +56,8 @@ func GenerateDeployCommand(svc serviceinfo.ServiceInfo, tag string) string {
 	outputDir := cfg.OutputDir
 	productionBranch := cfg.ProductionBranch
 
-	// Determine branch flag: production or preview
 	branchFlag := fmt.Sprintf("--branch=%s", shellutil.Quote(tag))
-	if tag == productionBranch || tag == "latest" {
+	if deploysToProduction(cfg, tag) {
 		branchFlag = fmt.Sprintf("--branch=%s", shellutil.Quote(productionBranch))
 	}
 
