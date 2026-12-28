@@ -4,6 +4,7 @@
 [![codecov](https://codecov.io/gh/sid-technologies/pilum/branch/main/graph/badge.svg)](https://codecov.io/gh/sid-technologies/pilum)
 [![License](https://img.shields.io/github/license/sid-technologies/pilum)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/sid-technologies/pilum)](https://github.com/sid-technologies/pilum/releases)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Pilum%20Deploy-2ea44f?logo=githubactions&logoColor=white)](https://github.com/marketplace/actions/pilum-deploy)
 
 A cloud-agnostic build and deployment CLI. Define your service once, deploy to any cloud provider.
 
@@ -457,6 +458,18 @@ Dry-run mode does not acquire locks.
 
 ## CI Integration
 
+### GitHub Action
+
+[**Pilum Deploy**](https://github.com/marketplace/actions/pilum-deploy) on the GitHub Marketplace installs Pilum and runs it in your workflow:
+
+```yaml
+- uses: SID-Technologies/pilum-action@v1
+  with:
+    tag: ${{ github.event.release.tag_name }}
+```
+
+Log in to your cloud in an earlier step. The [Action's README](https://github.com/SID-Technologies/Pilum-Action#readme) has complete Google Cloud and AWS workflows.
+
 ### GitHub Commit Status
 
 Post deployment status to GitHub commits directly from your CI pipeline:
@@ -473,7 +486,9 @@ Required environment variables (set automatically in GitHub Actions):
 - `GITHUB_SHA` - Commit SHA to update
 - `GITHUB_REPOSITORY` - Repository in `owner/repo` format
 
-### GitHub Actions Example
+### Without the Action
+
+With Pilum already installed on the runner:
 
 ```yaml
 - name: Deploy
@@ -613,7 +628,7 @@ A service's own `build.docker_cache` in `pilum.yaml`, `true` or `false`, wins ov
 
 ## Telemetry
 
-Pilum can share anonymous build telemetry so we can see which recipes, steps and versions fail more often. It is **off unless you turn it on**. The first time you run Pilum in a terminal it asks once (pressing Enter means no); it never asks in CI.
+Pilum can share anonymous build telemetry so we can see which recipes, steps and versions fail more often. The CLI keeps it **off unless you turn it on**; the GitHub Action turns it on by default. The first time you run Pilum in a terminal it asks once (pressing Enter means no); it never asks in CI.
 
 What's sent, once per `deploy`, `build`, `publish`, `push` or `rollback`: the Pilum version, OS and architecture, the command, whether it ran in CI, success or failure, the exit category, duration, service count, built-in recipe names with counts, how many services use each build language (one of Pilum's build templates such as `go` or `node`, taken from `build.language` or else from a manifest such as `go.mod` or `package.json` in the service's directory; `dockerfile` for a Dockerfile build with neither; `other`; or `none` when there's nothing to build), and a few yes/no flags. For each failed step: the recipe, the step name and an error category (auth, permission, quota, timeout and so on) worked out on your machine.
 
@@ -626,7 +641,7 @@ pilum telemetry disable    # also deletes the install ID
 pilum telemetry last       # the exact payload last sent
 ```
 
-`DO_NOT_TRACK=1` always turns it off. `PILUM_TELEMETRY=1` or `0` overrides the saved setting for one shell, and `telemetry: true` on the GitHub Action opts a workflow in. Events go to `https://t.pilum.dev`, whose code is in [Pilum-Metrics-Worker](https://github.com/SID-Technologies/Pilum-Metrics-Worker), and on to PostHog as anonymous events. Sending gives up after one second and never changes a command's result. Full details: [pilum.dev/docs/reference/telemetry](https://pilum.dev/docs/reference/telemetry/).
+`DO_NOT_TRACK=1` always turns it off. `PILUM_TELEMETRY=1` or `0` overrides the saved setting for one shell, and `telemetry: false` on the GitHub Action turns it off for a workflow. Events go to `https://t.pilum.dev`, whose code is in [Pilum-Metrics-Worker](https://github.com/SID-Technologies/Pilum-Metrics-Worker), and on to PostHog as anonymous events. Sending gives up after one second and never changes a command's result. Full details: [pilum.dev/docs/reference/telemetry](https://pilum.dev/docs/reference/telemetry/).
 
 ## Editor Support
 
