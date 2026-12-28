@@ -792,6 +792,10 @@ pilum recipes gcp-cloud-run --json
 pilum status --json
 ```
 
+## Roadmap
+
+What's planned next, and what isn't: [ROADMAP.md](ROADMAP.md).
+
 ## Project Structure
 
 ```
