@@ -30,8 +30,7 @@ Not sure Pilum fits your stack? Read [When to Use Pilum (and When Not To)](https
 ### Homebrew
 
 ```bash
-brew tap sid-technologies/pilum
-brew install pilum
+brew install sid-technologies/pilum/pilum
 ```
 
 ### From source
